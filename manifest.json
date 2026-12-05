@@ -1,0 +1,18 @@
+{
+  "name": "雅思 6.5 真题打卡 · CS 28Fall",
+  "short_name": "雅思6.5打卡",
+  "description": "面向低自制力与计算机专业考生的剑雅 14–20 真题 16 周游戏化打卡 App",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f7fa",
+  "theme_color": "#0f766e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

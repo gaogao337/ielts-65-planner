@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="雅思6.5打卡" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>雅思 5.0 → 6.5/7.0 真题打卡 App · 剑雅 14–20 完整版</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">I6.5</div>
+        <div>
+          <h1 id="headerPlanName">雅思 5.0 → 6.5 真题 16 周打卡计划</h1>
+          <p class="brand-sub" id="headerSubtitle">CS 28Fall QS100 专属 · 全程剑雅 14–20 真题 · 每日 1.5h 机考路线</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="pill pill-level" id="headerLevelPill" title="点击查看段位与奖励">🌱 Lv.1</span>
+        <span class="pill pill-coin" id="headerCoinPill" title="学习币可兑换现实奖励">🪙 0</span>
+        <span class="pill pill-freeze" id="headerFreezePill" title="连胜冰冻卡：学不动时保连胜不断">🧊 2</span>
+        <span class="pill pill-streak" id="headerStreakPill">🔥 0 天</span>
+        <button class="icon-btn" id="themeToggleBtn" title="切换深色/浅色模式" aria-label="切换主题">
+          <span id="themeIcon">🌙</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="主导航">
+      <button class="tab-btn active" data-tab="today" role="tab" aria-selected="true">今日打卡</button>
+      <button class="tab-btn" data-tab="rewards" role="tab" aria-selected="false">🎁 奖励与成就</button>
+      <button class="tab-btn" data-tab="roadmap" role="tab" aria-selected="false">16 周总览</button>
+      <button class="tab-btn" data-tab="cambridge" role="tab" aria-selected="false">剑雅 14–20 真题库</button>
+      <button class="tab-btn" data-tab="practice" role="tab" aria-selected="false">真题实战台</button>
+      <button class="tab-btn" data-tab="scores" role="tab" aria-selected="false">算分与模考</button>
+      <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false">App 安装与设置</button>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <!-- ==================== TAB 1: TODAY ==================== -->
+    <section id="tab-today" class="tab-panel active">
+      <!-- Anti-Procrastination 2-Minute Starter Bar -->
+      <div class="card starter-banner">
+        <div class="starter-left">
+          <div class="starter-tag">⚡ 低动力 / 拖延救急通道</div>
+          <div class="starter-quote" id="dailyAnchorQuote">别想 112 天，今天就只骗自己学 2 分钟——起步了就赢了一大半。</div>
+        </div>
+        <div class="starter-actions">
+          <button class="btn btn-primary btn-sm" id="openMicroBtn">🚀 2 分钟无痛启动 (+25 币)</button>
+          <button class="btn btn-secondary btn-sm" id="toggleSingleFocusBtn">🎯 只看眼前 1 件事</button>
+          <button class="btn btn-ghost btn-sm" id="useFreezeBtn">🧊 冰冻今日保连胜</button>
+        </div>
+      </div>
+
+      <!-- Single-Task Anti-Overwhelm Focus Card (hidden by default) -->
+      <div class="card single-focus-card hidden" id="singleFocusCard">
+        <div class="single-focus-top">
+          <span class="badge badge-phase">🎯 防焦虑模式 · 先只做这 1 件小事</span>
+          <button class="btn btn-ghost btn-sm" id="exitSingleFocusBtn">展开全部任务</button>
+        </div>
+        <div class="single-focus-body" id="singleFocusBody"></div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">总进度（16 周）</div>
+          <div class="kpi-value"><span id="kpiCompletedDays">0</span><span class="kpi-unit"> / 112 天</span></div>
+          <div class="mini-progress"><div class="mini-progress-bar" id="kpiProgressBar"></div></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">连续打卡 &amp; 投入</div>
+          <div class="kpi-value"><span id="kpiStreak">0</span><span class="kpi-unit"> 天</span></div>
+          <div class="kpi-sub" id="kpiHoursText">累计投入 0.0 小时</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">目标分（CS QS100）</div>
+          <div class="kpi-value" id="kpiTargetOverall">6.5 分</div>
+          <div class="kpi-sub" id="kpiTargetSplit">L 6.5 · R 7.0 · W 6.0 · S 6.0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">剑雅真题已刷</div>
+          <div class="kpi-value"><span id="kpiCamDone">0</span><span class="kpi-unit"> / 28 套</span></div>
+          <div class="kpi-sub" id="kpiCountdownSub">目标 2027年5–6月 首考出分</div>
+        </div>
+      </div>
+
+      <div class="day-nav-bar card">
+        <div class="day-nav-left">
+          <button class="btn btn-ghost btn-sm" id="prevDayBtn">← 前一天</button>
+          <button class="btn btn-secondary btn-sm" id="jumpTodayBtn">回到今天</button>
+          <button class="btn btn-ghost btn-sm" id="nextDayBtn">后一天 →</button>
+        </div>
+        <div class="day-nav-right">
+          <label class="inline-select">
+            <span>跳转：</span>
+            <select id="weekJumpSelect" aria-label="选择周数"></select>
+            <select id="dayJumpSelect" aria-label="选择天数"></select>
+          </label>
+        </div>
+      </div>
+
+      <div class="today-grid">
+        <div class="today-left">
+          <div class="card day-hero-card">
+            <div class="day-hero-top">
+              <div>
+                <div class="day-meta-row">
+                  <span class="badge badge-phase" id="dayPhaseBadge">Week 1</span>
+                  <span class="badge badge-cam" id="dayCamBadge">📘 剑14 Test 1</span>
+                  <span class="badge badge-date" id="dayCalendarDate">Day 1</span>
+                  <div class="focus-tags" id="dayFocusTags"></div>
+                </div>
+                <h2 class="day-title" id="dayTitle">加载中...</h2>
+              </div>
+              <button class="btn btn-primary" id="completeDayBtn">一键完成今日打卡</button>
+            </div>
+
+            <div class="coach-callout">
+              <div class="callout-icon">🎯</div>
+              <div>
+                <strong>今日真题提分要点：</strong>
+                <span id="dayCoachTip"></span>
+              </div>
+            </div>
+
+            <div class="task-group">
+              <div class="task-group-header">
+                <h3>碎片时间任务 <span class="muted">（课间 / 通勤 · 约 15–30 分钟）</span></h3>
+                <span class="group-count" id="fragmentCount">0/0</span>
+              </div>
+              <ul class="task-list" id="fragmentTaskList"></ul>
+            </div>
+
+            <div class="task-group">
+              <div class="task-group-header">
+                <h3>整块真题实战 <span class="muted">（晚间 / 图书馆 · 约 60 分钟）</span></h3>
+                <span class="group-count" id="focusCount">0/0</span>
+              </div>
+              <ul class="task-list" id="focusTaskList"></ul>
+            </div>
+
+            <div class="task-group">
+              <div class="task-group-header">
+                <h3>今日自定义补充 <span class="muted">（如额外刷某篇阅读或整理口语故事）</span></h3>
+              </div>
+              <ul class="task-list" id="customTaskList"></ul>
+              <form class="add-task-form" id="addCustomTaskForm">
+                <input type="text" id="customTaskInput" placeholder="例如：把今天错的 5 个听力词重新听写一遍..." maxlength="120" />
+                <input type="number" id="customTaskMins" min="5" max="180" value="15" title="分钟数" />
+                <button type="submit" class="btn btn-secondary btn-sm">+ 添加</button>
+              </form>
+            </div>
+
+            <div class="note-box">
+              <div class="note-header">
+                <h3>今日真题错词 / 同义替换 / 复盘笔记</h3>
+                <span class="save-hint" id="noteSaveHint">自动保存在本地浏览器</span>
+              </div>
+              <textarea id="dayNoteTextarea" rows="4" placeholder="记录今天做剑雅遇到的：1) 听错拼错的词；2) 阅读同义替换对（如 decline = decrease）；3) 写作/口语卡壳表达..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <aside class="today-right">
+          <div class="card timer-card">
+            <div class="card-head">
+              <h3>雅思机考卡表计时器</h3>
+              <span class="badge badge-soft" id="timerModeLabel">阅读单篇 20m</span>
+            </div>
+            <div class="timer-display" id="timerDisplay">20:00</div>
+            <div class="timer-controls">
+              <button class="btn btn-primary" id="timerStartPauseBtn">开始计时</button>
+              <button class="btn btn-ghost" id="timerResetBtn">重置</button>
+            </div>
+            <div class="timer-presets-label">一键切换真实考试时长：</div>
+            <div class="timer-presets" id="timerPresets">
+              <button class="preset-chip" data-mins="15" data-label="听写 15m">听写 15m</button>
+              <button class="preset-chip" data-mins="30" data-label="听力全套 30m">听力 30m</button>
+              <button class="preset-chip active" data-mins="20" data-label="阅读单篇 20m">阅读单篇 20m</button>
+              <button class="preset-chip" data-mins="60" data-label="阅读全套 60m">阅读全套 60m</button>
+              <button class="preset-chip" data-mins="20" data-label="小作文 20m">小作文 20m</button>
+              <button class="preset-chip" data-mins="40" data-label="大作文 40m">大作文 40m</button>
+              <button class="preset-chip" data-mins="2" data-label="口语 P2 2m">口语 P2 2m</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>四科推进平衡度</h3>
+            <div class="section-bars" id="sectionProgressBars"></div>
+            <div class="divider"></div>
+            <p class="small-muted">做完剑雅真题后，记得去记录对题数，自动换算雅思真实分数：</p>
+            <div class="btn-group">
+              <button class="btn btn-secondary btn-sm" id="quickGoCamBtn">录入剑雅对题数 →</button>
+              <button class="btn btn-ghost btn-sm" id="quickGoPracticeBtn">去听写/口语/写作 →</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: REWARDS & ACHIEVEMENTS ==================== -->
+    <section id="tab-rewards" class="tab-panel">
+      <div class="rewards-top-grid">
+        <div class="card level-hero-card">
+          <div class="level-row">
+            <div class="level-avatar" id="rwLevelIcon">🌱</div>
+            <div style="flex:1;">
+              <div class="small-muted">当前 CS 雅思段位</div>
+              <h2 id="rwLevelTitle" style="margin:2px 0 6px;">Lv.1 Hello World · 5.0 启航</h2>
+              <div class="mini-progress" style="height:10px;"><div class="mini-progress-bar" id="rwXpBar"></div></div>
+              <div class="small-muted" id="rwXpText" style="margin-top:6px;">0 XP · 距离下一段位还差 250 XP</div>
+            </div>
+          </div>
+          <div class="wallet-strip">
+            <div class="wallet-box">
+              <span class="small-muted">可用学习币</span>
+              <strong id="rwCoinBalance">🪙 0</strong>
+            </div>
+            <div class="wallet-box">
+              <span class="small-muted">连胜冰冻卡</span>
+              <strong id="rwFreezeCount">🧊 2 张</strong>
+            </div>
+            <div class="wallet-box">
+              <span class="small-muted">2 分钟救场次数</span>
+              <strong id="rwMicroCount">🚀 0 次</strong>
+            </div>
+          </div>
+          <p class="small-muted" style="margin:10px 0 0;">赚币规则：勾 1 个任务 <strong>+20 币</strong> · 2 分钟启动 <strong>+25 币</strong> · 今日全完额外 <strong>+50 币</strong> · 录入 1 套剑雅 <strong>+40 币</strong> · 连续 7 天赠 <strong>1 张冰冻卡</strong>。</p>
+        </div>
+
+        <div class="card">
+          <h3>自定义你的现实奖励</h3>
+          <p class="small-muted">没兴趣学雅思很正常！给自己定几个真正想要的现实奖励，用打卡赚的币来正大光明兑换：</p>
+          <form id="addRewardForm" class="add-reward-form">
+            <input type="text" id="newRewardTitle" placeholder="例如：周末睡个大懒觉 / 买皮肤 / 看电影..." maxlength="40" required />
+            <div class="form-inline" style="margin-top:8px;">
+              <input type="number" id="newRewardCost" min="20" max="5000" step="10" value="150" style="width:110px;" required />
+              <span class="small-muted">学习币</span>
+              <button type="submit" class="btn btn-primary btn-sm">+ 加入奖品柜</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <h2>🪙 现实奖励兑换柜（学完就犒劳自己）</h2>
+        <div class="reward-grid" id="rewardShopGrid"></div>
+        <div id="redeemHistoryBox" class="redeem-history"></div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <h2>🏅 成就徽章（解锁即奖学习币）</h2>
+        <div class="badge-grid" id="achievementBadgeGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 16-WEEK ROADMAP ==================== -->
+    <section id="tab-roadmap" class="tab-panel">
+      <div class="card heatmap-card">
+        <div class="card-head">
+          <div>
+            <h2>16 周（112 天）打卡热力图</h2>
+            <p class="small-muted">点击任意方块直接跳到那一天打卡或看笔记（每行代表 1 周）</p>
+          </div>
+          <div class="heatmap-legend">
+            <span>未做</span>
+            <i class="hm-dot lvl-0"></i>
+            <i class="hm-dot lvl-1"></i>
+            <i class="hm-dot lvl-2"></i>
+            <i class="hm-dot lvl-3"></i>
+            <span>全完</span>
+          </div>
+        </div>
+        <div class="heatmap-grid" id="heatmapGrid"></div>
+      </div>
+
+      <div class="phase-filter-bar">
+        <button class="filter-pill active" data-phase="all">全部 16 周</button>
+        <button class="filter-pill" data-phase="1">阶段一 · 剑 14 (W1–4)</button>
+        <button class="filter-pill" data-phase="2">阶段二 · 剑 15–17 (W5–10)</button>
+        <button class="filter-pill" data-phase="3">阶段三 · 剑 18–19 (W11–14)</button>
+        <button class="filter-pill" data-phase="4">阶段四 · 剑 20 (W15–16)</button>
+      </div>
+
+      <div id="roadmapContainer" class="roadmap-container"></div>
+    </section>
+
+    <!-- ==================== TAB 3: CAMBRIDGE 14-20 REAL PAPERS TRACKER ==================== -->
+    <section id="tab-cambridge" class="tab-panel">
+      <div class="card" style="margin-bottom: 18px;">
+        <div class="card-head">
+          <div>
+            <h2>剑桥雅思 14–20 全套真题追踪表（共 28 套官方真题）</h2>
+            <p class="small-muted">只刷官方真题，绝不做水题！在下面填入每套听力/阅读做对题数（满分 40），系统自动按**官方 A 类标准换算分数**并同步进度。</p>
+          </div>
+          <div class="cam-summary-pills" id="camSummaryPills"></div>
+        </div>
+
+        <div class="cam-book-filter" id="camBookFilter">
+          <button class="filter-pill active" data-book="all">全部剑 14–20</button>
+          <button class="filter-pill" data-book="14">剑 14</button>
+          <button class="filter-pill" data-book="15">剑 15</button>
+          <button class="filter-pill" data-book="16">剑 16</button>
+          <button class="filter-pill" data-book="17">剑 17</button>
+          <button class="filter-pill" data-book="18">剑 18</button>
+          <button class="filter-pill" data-book="19">剑 19</button>
+          <button class="filter-pill" data-book="20">剑 20</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="cam-table">
+            <thead>
+              <tr>
+                <th>真题套次</th>
+                <th>所属阶段</th>
+                <th>听力对题 (/40)</th>
+                <th>听力换算分</th>
+                <th>阅读对题 (/40)</th>
+                <th>阅读换算分</th>
+                <th>写作 T1</th>
+                <th>写作 T2</th>
+                <th>复盘备注</th>
+              </tr>
+            </thead>
+            <tbody id="cambridgeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>官方免费真题机考体验入口（绝不踩假题坑）</h3>
+        <p class="small-muted">建议配合纸质/电子版《剑桥雅思真题 14–20》+ 以下官方免费机考模拟站点使用，确保你练的每一道题都 100% 是官方真题标准：</p>
+        <div class="resource-grid" id="officialResourceGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: REAL PRACTICE STUDIO ==================== -->
+    <section id="tab-practice" class="tab-panel">
+      <div class="card">
+        <h2>真题专项实战台（听力拼写听写 · 口语当季题卡 · 机考写作台）</h2>
+        <p class="small-muted">把每天最高频、最容易在考场丢分的真题环节直接搬到网页里练，零门槛随开随练。</p>
+
+        <div class="drill-tabs" role="tablist">
+          <button class="drill-tab-btn active" data-drill="dictation">1. 听力真题高频词听写</button>
+          <button class="drill-tab-btn" data-drill="speaking">2. 口语当季真题模拟台</button>
+          <button class="drill-tab-btn" data-drill="writing">3. 机考写作限时实战台</button>
+        </div>
+
+        <!-- Drill 1: Real Listening Spelling Dictation -->
+        <div class="drill-pane active" id="drill-dictation">
+          <div class="drill-toolbar">
+            <select id="dicSetSelect" aria-label="选择听写词包"></select>
+            <div class="btn-group">
+              <select id="dicAccentSelect" aria-label="选择口音">
+                <option value="en-GB" selected>英式口音 (en-GB)</option>
+                <option value="en-AU">澳式口音 (en-AU)</option>
+                <option value="en-US">美式口音 (en-US)</option>
+              </select>
+              <button class="btn btn-primary btn-sm" id="dicPlayCurrentBtn">🔊 播放当前词</button>
+              <button class="btn btn-secondary btn-sm" id="dicCheckAllBtn">批改整组拼写</button>
+              <button class="btn btn-ghost btn-sm" id="dicShowAnsBtn">查看答案</button>
+              <button class="btn btn-ghost btn-sm" id="dicResetBtn">清空重练</button>
+            </div>
+          </div>
+          <p class="small-muted">雅思听力填空拼错一个字母（或漏单复数）就是 0 分！点击每行 🔊 听音后在输入框拼写（按 Enter 自动跳下一个并朗读）。</p>
+          <div class="dic-grid" id="dicGrid"></div>
+          <div class="drill-feedback" id="dicFeedback"></div>
+        </div>
+
+        <!-- Drill 2: Real Speaking Cue Cards & Timer -->
+        <div class="drill-pane" id="drill-speaking">
+          <div class="speaking-grid">
+            <div class="speaking-subcard">
+              <h3>Part 1 · 必考高频真题热身</h3>
+              <div class="drill-toolbar">
+                <select id="sp1Select" aria-label="选择 Part 1 话题"></select>
+                <button class="btn btn-ghost btn-sm" id="sp1ReadBtn">🔊 模拟考官提问</button>
+              </div>
+              <ol class="sp1-list" id="sp1List"></ol>
+              <p class="small-muted">建议每题说 2–4 句：<strong>直接回答 → 1 个原因/细节</strong>，不要只答 Yes/No。</p>
+            </div>
+
+            <div class="speaking-subcard">
+              <h3>Part 2 &amp; Part 3 · 当季真题题卡（真实 1m+2m 计时）</h3>
+              <div class="drill-toolbar">
+                <select id="sp2Select" aria-label="选择 Part 2 题卡"></select>
+                <span class="badge badge-phase" id="sp2CatBadge">科技类</span>
+              </div>
+              <div class="cue-card" id="sp2CueCard"></div>
+              <div class="sp-hint" id="sp2StoryHint"></div>
+
+              <div class="sp-timer-bar">
+                <span class="sp-timer-stage" id="sp2StageLabel">待开始</span>
+                <span class="sp-timer-num" id="sp2TimerNum">01:00</span>
+                <button class="btn btn-secondary btn-sm" id="sp2PrepBtn">开始 1 分钟准备</button>
+                <button class="btn btn-primary btn-sm" id="sp2SpeakBtn">开始 2 分钟作答</button>
+                <button class="btn btn-ghost btn-sm" id="sp2StopBtn">停止</button>
+              </div>
+
+              <label class="checkbox-inline" style="margin-top: 8px; display: inline-flex;">
+                <input type="checkbox" id="sp2EnableRec" />
+                作答时同时开启本地麦克风录音回听（纯本地不上传）
+              </label>
+              <div id="sp2AudioBox"></div>
+
+              <div class="sp3-box">
+                <strong>Part 3 深度追问（说满 3–5 句，讲原因+对比）：</strong>
+                <ul id="sp3List"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drill 3: Computer-Delivered Writing Studio -->
+        <div class="drill-pane" id="drill-writing">
+          <div class="drill-toolbar">
+            <select id="wrPromptSelect" aria-label="选择写作真题"></select>
+            <div class="wr-timer-bar">
+              <span class="sp-timer-num" id="wrTimerReadout">40:00</span>
+              <button class="btn btn-primary btn-sm" id="wrTimerStartBtn">开始限时写作</button>
+              <button class="btn btn-ghost btn-sm" id="wrTimerResetBtn">重置计时</button>
+              <button class="btn btn-secondary btn-sm" id="wrToggleOutlineBtn">显示/隐藏 6.5 结构参考</button>
+            </div>
+          </div>
+          <div class="wr-prompt-card" id="wrPromptCard"></div>
+          <div class="wr-outline-card hidden" id="wrOutlineCard"></div>
+          <div class="wr-meta-row">
+            <span>当前字数：<strong id="wrWordCount">0</strong> 词 <span id="wrWordTarget" class="muted">（至少 250 词）</span></span>
+            <span class="save-hint" id="wrSaveHint">草稿自动保存</span>
+          </div>
+          <textarea id="wrTextarea" rows="11" placeholder="在这里模拟真实雅思机考直接打字写作（不建议依赖拼写纠错，写完留 3 分钟自己通读纠错）..."></textarea>
+
+          <div class="rubric-box">
+            <strong>写完后 6.5 分四项自查清单：</strong>
+            <div class="rubric-grid">
+              <label><input type="checkbox" /> <strong>TR 回应任务</strong>：字数达标且完整回应了题目所有问题/写出了 Overview</label>
+              <label><input type="checkbox" /> <strong>CC 连贯衔接</strong>：四段分明，每段开头有清晰中心句，逻辑过渡自然</label>
+              <label><input type="checkbox" /> <strong>LR 词汇资源</strong>：无明显高频词拼写错，核心词有同义替换不死板重复</label>
+              <label><input type="checkbox" /> <strong>GRA 语法准确</strong>：查了一遍主谓一致、动词时态、冠词与单复数</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: SCORES & MOCK LOG ==================== -->
+    <section id="tab-scores" class="tab-panel">
+      <div class="scores-grid">
+        <div class="card">
+          <h2>雅思官方总分 &amp; QS100 CS 达标检测器</h2>
+          <p class="small-muted">官方规则：四科均分小数为 <code>.25</code> 进 <code>.5</code>，<code>.75</code> 进 <code>1.0</code>（例如 L6.5 + R6.5 + W6.0 + S6.0 = 6.25 → <strong>总分 6.5</strong>！）。</p>
+
+          <div class="calc-sliders">
+            <div class="calc-row">
+              <label for="calcL">听力 Listening</label>
+              <input type="range" id="calcL" min="3.5" max="9" step="0.5" value="6.5" />
+              <strong id="calcLVal">6.5</strong>
+            </div>
+            <div class="calc-row">
+              <label for="calcR">阅读 Reading</label>
+              <input type="range" id="calcR" min="3.5" max="9" step="0.5" value="7.0" />
+              <strong id="calcRVal">7.0</strong>
+            </div>
+            <div class="calc-row">
+              <label for="calcW">写作 Writing</label>
+              <input type="range" id="calcW" min="3.5" max="9" step="0.5" value="6.0" />
+              <strong id="calcWVal">6.0</strong>
+            </div>
+            <div class="calc-row">
+              <label for="calcS">口语 Speaking</label>
+              <input type="range" id="calcS" min="3.5" max="9" step="0.5" value="6.0" />
+              <strong id="calcSVal">6.0</strong>
+            </div>
+          </div>
+
+          <div class="calc-result-box">
+            <div class="calc-main-score">
+              <span class="small-muted">雅思总分</span>
+              <div class="big-score" id="calcOverall">6.5</div>
+              <span class="small-muted" id="calcExactAvg">四科均分 6.38</span>
+            </div>
+            <div class="calc-school-checks" id="calcSchoolChecks"></div>
+          </div>
+
+          <form class="log-mock-form" id="logMockForm">
+            <h3>保存为模考 / 实考记录</h3>
+            <div class="form-inline">
+              <input type="text" id="mockLabelInput" placeholder="例如：摸底 / 剑18 T2 模考 / 5月首考" required />
+              <input type="date" id="mockDateInput" required />
+              <button type="submit" class="btn btn-primary btn-sm">保存成绩</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>提分曲线与模考历史</h2>
+          <p class="small-muted">把起点 5.0 和每次剑雅模考都录进来，亲眼看着自己从 5.0 一步步站上 6.5+！</p>
+          <div class="chart-box" id="scoreChartBox"></div>
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table class="score-table">
+              <thead>
+                <tr>
+                  <th>名称</th>
+                  <th>日期</th>
+                  <th>听</th>
+                  <th>读</th>
+                  <th>写</th>
+                  <th>口</th>
+                  <th>总分</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="mockLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 18px;">
+        <h3>雅思 A 类（Academic）听力 &amp; 阅读 40 题官方对题数换算表</h3>
+        <div class="table-wrap">
+          <table class="score-table">
+            <thead>
+              <tr>
+                <th>目标分数</th>
+                <th>听力需答对（/40）</th>
+                <th>A 类阅读需答对（/40）</th>
+                <th>对你（CS 申请）的意义</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>5.0</strong></td><td>16 – 17 题</td><td>15 – 18 题</td><td>当前起点基准</td></tr>
+              <tr><td><strong>5.5</strong></td><td>18 – 22 题</td><td>19 – 22 题</td><td>阶段一结束目标</td></tr>
+              <tr><td><strong>6.0</strong></td><td>23 – 25 题</td><td>23 – 26 题</td><td>单科安全底线（满足港/澳/英多数小分线）</td></tr>
+              <tr class="highlight-row"><td><strong>6.5</strong></td><td><strong>26 – 29 题</strong></td><td><strong>27 – 29 题</strong></td><td><strong>核心达标线（通杀港三/NTU/澳八大/英多数 QS100 CS）</strong></td></tr>
+              <tr><td><strong>7.0</strong></td><td>30 – 31 题</td><td>30 – 32 题</td><td>拉分王牌（阅读 7.0 可大幅减轻写作口语压力，冲美国/G5）</td></tr>
+              <tr><td><strong>7.5+</strong></td><td>32+ 题</td><td>33+ 题</td><td>顶尖竞争力</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: SETTINGS & REUSE ==================== -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="settings-grid">
+        <div class="card">
+          <h2>计划个性化与 28Fall 节点设置</h2>
+          <p class="small-muted">修改开始日期后，全部 112 天（16 周）日历自动同步重排，可反复多轮复用。</p>
+
+          <form id="settingsForm" class="settings-form">
+            <div class="field">
+              <label for="setPlanName">计划名称</label>
+              <input type="text" id="setPlanName" maxlength="50" />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="setStartDate">计划开始日期（Day 1）</label>
+                <input type="date" id="setStartDate" />
+              </div>
+              <div class="field">
+                <label for="setExamDate">计划首考日期（建议 2027年5–6月）</label>
+                <input type="date" id="setExamDate" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>一键套用 CS QS100 目标模板</label>
+              <div class="preset-cards" id="targetPresetCards"></div>
+            </div>
+
+            <div class="field-row four-cols">
+              <div class="field"><label for="setTargetL">听力目标</label><select id="setTargetL"></select></div>
+              <div class="field"><label for="setTargetR">阅读目标</label><select id="setTargetR"></select></div>
+              <div class="field"><label for="setTargetW">写作目标</label><select id="setTargetW"></select></div>
+              <div class="field"><label for="setTargetS">口语目标</label><select id="setTargetS"></select></div>
+            </div>
+
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">保存设置</button>
+              <span class="save-hint" id="settingsSavedMsg"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>跨电脑迁移、备份与新一轮复用</h2>
+          <p class="small-muted">所有打卡进度、剑雅 14–20 对题记录、错词笔记、作文草稿与模考曲线全部保存在本地浏览器中。</p>
+
+          <div class="data-action-list">
+            <div class="data-action-item">
+              <div>
+                <strong>导出 JSON 完整备份</strong>
+                <p class="small-muted">复制到别的电脑前点这里导出，换电脑导入即可秒同步全部记录。</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="exportDataBtn">导出备份</button>
+            </div>
+
+            <div class="data-action-item">
+              <div>
+                <strong>导入 JSON 恢复记录</strong>
+                <p class="small-muted">选择导出的备份文件，完整还原打卡、剑雅分数与笔记。</p>
+              </div>
+              <label class="btn btn-secondary btn-sm file-btn">
+                选择文件导入
+                <input type="file" id="importDataInput" accept="application/json" hidden />
+              </label>
+            </div>
+
+            <div class="data-action-item">
+              <div>
+                <strong>开启新一轮冲刺（如 6.5 → 7.0）</strong>
+                <p class="small-muted">保留模考历史与剑雅做题记录，仅清空每日勾选并将 Day 1 重置为今天。</p>
+              </div>
+              <button class="btn btn-warning btn-sm" id="startNewCycleBtn">开启新一轮</button>
+            </div>
+
+            <div class="data-action-item">
+              <div>
+                <strong>彻底恢复出厂默认</strong>
+                <p class="small-muted">清空全部进度、笔记与记录（不可撤销）。</p>
+              </div>
+              <button class="btn btn-danger btn-sm" id="hardResetBtn">清空全部数据</button>
+            </div>
+          </div>
+
+          <div class="reuse-tip-box">
+            <strong>📱 0 元免费把本网站变成安卓手机 &amp; iPad 独立 App（PWA）：</strong>
+            <ul>
+              <li><strong>完全免费（0 元）</strong>：只需把整个 <code>ielts-65-planner</code> 文件夹免费上传到 <strong>GitHub Pages</strong> 或 <strong>Vercel</strong>（拖进去 1 分钟生成专属网址）。</li>
+              <li><strong>安卓手机</strong>：用 Chrome / Edge 打开专属网址 → 右上角菜单点「<strong>安装应用 / 添加到主屏幕</strong>」→ 桌面出现独立图标，全屏运行、支持离线打卡和听写！</li>
+              <li><strong>iPad</strong>：用 Safari 打开专属网址 → 点右上角「<strong>分享图标 → 添加到主屏幕</strong>」→ 像原生 iPad 学习 App 一样全屏打开、永不过期！</li>
+              <li><strong>多端同步</strong>：电脑 / 手机 / iPad 换设备时，用上方「导出备份 / 导入恢复」即可秒同步进度。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 2-Minute Micro-Challenge Modal -->
+  <div class="modal-backdrop hidden" id="microModal" role="dialog" aria-modal="true" aria-labelledby="microModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="badge badge-phase">🚀 2 分钟无痛启动法则</span>
+          <h2 id="microModalTitle" style="margin:6px 0 2px;">今天只花 90 秒：听写 3 个雅思真题高频词</h2>
+          <p class="small-muted" style="margin:0;">做完这 3 个词就赚 +25 学习币并点亮今日启动状态，之后想继续学就继续，想停也没关系！</p>
+        </div>
+        <button class="icon-btn" id="closeMicroBtn" aria-label="关闭">✕</button>
+      </div>
+      <div class="micro-word-list" id="microWordList"></div>
+      <div class="btn-group" style="margin-top:14px;">
+        <button class="btn btn-primary" id="microSubmitBtn">提交领 +25 学习币 🎉</button>
+        <button class="btn btn-ghost" id="microRefreshBtn">换 3 个词</button>
+      </div>
+      <div class="drill-feedback" id="microFeedback"></div>
+    </div>
+  </div>
+
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

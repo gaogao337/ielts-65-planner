@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="雅思6.5打卡" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>雅思 5.0 → 6.5/7.0 真题打卡 App · 剑雅 14–20 完整版</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -37,10 +37,10 @@
 
     <nav class="tab-bar" role="tablist" aria-label="主导航">
       <button class="tab-btn active" data-tab="today" role="tab" aria-selected="true">今日打卡</button>
+      <button class="tab-btn" data-tab="practice" role="tab" aria-selected="false">📚 站内直接学</button>
       <button class="tab-btn" data-tab="rewards" role="tab" aria-selected="false">🎁 奖励与成就</button>
       <button class="tab-btn" data-tab="roadmap" role="tab" aria-selected="false">16 周总览</button>
-      <button class="tab-btn" data-tab="cambridge" role="tab" aria-selected="false">剑雅 14–20 真题库</button>
-      <button class="tab-btn" data-tab="practice" role="tab" aria-selected="false">真题实战台</button>
+      <button class="tab-btn" data-tab="cambridge" role="tab" aria-selected="false">剑雅追踪表</button>
       <button class="tab-btn" data-tab="scores" role="tab" aria-selected="false">算分与模考</button>
       <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false">App 安装与设置</button>
     </nav>
@@ -344,20 +344,223 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: REAL PRACTICE STUDIO ==================== -->
+    <!-- ==================== TAB 4: ALL-IN-ONE IN-APP STUDY STUDIO ==================== -->
     <section id="tab-practice" class="tab-panel">
       <div class="card">
-        <h2>真题专项实战台（听力拼写听写 · 口语当季题卡 · 机考写作台）</h2>
-        <p class="small-muted">把每天最高频、最容易在考场丢分的真题环节直接搬到网页里练，零门槛随开随练。</p>
-
-        <div class="drill-tabs" role="tablist">
-          <button class="drill-tab-btn active" data-drill="dictation">1. 听力真题高频词听写</button>
-          <button class="drill-tab-btn" data-drill="speaking">2. 口语当季真题模拟台</button>
-          <button class="drill-tab-btn" data-drill="writing">3. 机考写作限时实战台</button>
+        <div class="card-head">
+          <div>
+            <h2>📚 站内直接学 · 一站式全科自学课堂（免找外部资料）</h2>
+            <p class="small-muted">听、读、背词、写、说、拼写听写全部内置在 App 里——每完成一组练习自动奖励 <strong>+30 学习币</strong>！</p>
+          </div>
         </div>
 
-        <!-- Drill 1: Real Listening Spelling Dictation -->
-        <div class="drill-pane active" id="drill-dictation">
+        <div class="drill-tabs" role="tablist">
+          <button class="drill-tab-btn active" data-drill="reading">📖 机考分屏阅读 (6 篇)</button>
+          <button class="drill-tab-btn" data-drill="listening">🎧 仿真听力精听 (Part 1–4)</button>
+          <button class="drill-tab-btn" data-drill="vocab">🧠 核心同义替换闪卡 (120 词)</button>
+          <button class="drill-tab-btn" data-drill="writing">✍️ 写作精讲 &amp; 机考台</button>
+          <button class="drill-tab-btn" data-drill="speaking">🗣️ 2026 口语示范课堂</button>
+          <button class="drill-tab-btn" data-drill="dictation">🔤 听力高频词听写</button>
+        </div>
+
+        <!-- Module 1: Split-Screen Reading Lab -->
+        <div class="drill-pane active" id="drill-reading">
+          <div class="drill-toolbar">
+            <select id="rdSelect" aria-label="选择阅读文章"></select>
+            <div class="btn-group">
+              <span class="badge badge-phase" id="rdLevelBadge">Passage 1</span>
+              <span class="sp-timer-num" id="rdTimerReadout" style="font-size:17px;">18:00</span>
+              <button class="btn btn-secondary btn-sm" id="rdTimerBtn">开始计时</button>
+              <button class="btn btn-primary btn-sm" id="rdSubmitBtn">提交判分 (+30 币)</button>
+              <button class="btn btn-ghost btn-sm" id="rdResetBtn">重做本篇</button>
+            </div>
+          </div>
+
+          <div class="reading-split">
+            <div class="reading-left">
+              <h3 id="rdTitle" style="margin-bottom:10px;"></h3>
+              <div id="rdArticleBody" class="reading-article"></div>
+              <div class="paraphrase-box hidden" id="rdParaphraseBox">
+                <strong>🔑 本篇核心同义替换对照（提分 6.5 关键）：</strong>
+                <div id="rdParaphraseList" class="paraphrase-grid"></div>
+              </div>
+            </div>
+            <div class="reading-right">
+              <div id="rdQuestionsList" class="rd-questions"></div>
+              <div class="drill-feedback" id="rdFeedback"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 2: Full Listening Simulation (Part 1-4) -->
+        <div class="drill-pane" id="drill-listening">
+          <div class="drill-toolbar">
+            <select id="lsSelect" aria-label="选择听力单元"></select>
+            <div class="btn-group">
+              <select id="lsAccentSelect" aria-label="听力口音">
+                <option value="en-GB" selected>英式口音 (UK)</option>
+                <option value="en-AU">澳式口音 (AU)</option>
+                <option value="en-US">美式口音 (US)</option>
+              </select>
+              <select id="lsRateSelect" aria-label="语速">
+                <option value="0.85">0.85x 慢速精听</option>
+                <option value="0.98" selected>1.0x 考场常速</option>
+                <option value="1.12">1.12x 提速抗压</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="ls-player-bar">
+            <button class="btn btn-primary btn-sm" id="lsPlayAllBtn">▶ 从头播放完整音频</button>
+            <button class="btn btn-ghost btn-sm" id="lsStopBtn">⏹ 停止</button>
+            <button class="btn btn-secondary btn-sm" id="lsToggleScriptBtn">显示 / 隐藏精听原文</button>
+            <span class="small-muted" id="lsNowPlaying">准备就绪 · 点击播放边听边做下方题目</span>
+          </div>
+          <p class="small-muted" id="lsTipText" style="margin:8px 0 12px;"></p>
+
+          <div class="ls-grid">
+            <div>
+              <div id="lsQuestionsList" class="rd-questions"></div>
+              <div class="btn-group" style="margin-top:12px;">
+                <button class="btn btn-primary btn-sm" id="lsSubmitBtn">提交批改 (+30 币)</button>
+                <button class="btn btn-ghost btn-sm" id="lsResetBtn">重做本套</button>
+              </div>
+              <div class="drill-feedback" id="lsFeedback"></div>
+            </div>
+            <div class="ls-script-panel hidden" id="lsScriptPanel">
+              <h4>精听原文（点击任意一句可单句反复听）：</h4>
+              <div id="lsScriptLines" class="ls-script-lines"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 3: 120 Core Paraphrase Vocab Flashcards -->
+        <div class="drill-pane" id="drill-vocab">
+          <div class="drill-toolbar">
+            <select id="vcDeckSelect" aria-label="选择词汇包"></select>
+            <div class="btn-group">
+              <span class="badge badge-phase" id="vcProgressBadge">1 / 20</span>
+              <span class="badge badge-cam" id="vcMasteredBadge">已掌握 0</span>
+              <button class="btn btn-ghost btn-sm" id="vcReviewOnlyBtn">只刷未掌握词</button>
+              <button class="btn btn-ghost btn-sm" id="vcResetDeckBtn">重置本包</button>
+            </div>
+          </div>
+
+          <div class="flashcard-stage">
+            <div class="flashcard" id="vcCard" tabindex="0" role="button" aria-label="点击翻转卡片">
+              <div class="fc-top-row">
+                <span class="badge badge-soft" id="vcPos">v.</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="vcSpeakBtn">🔊 听发音</button>
+              </div>
+              <div class="fc-word" id="vcWord">surge</div>
+              <div class="fc-tap-hint" id="vcTapHint">点击卡片查看中文、雅思同义替换与例句</div>
+              <div class="fc-back hidden" id="vcBack">
+                <div class="fc-zh" id="vcZh"></div>
+                <div class="fc-syn"><strong>阅读/写作同义替换：</strong><span id="vcSyn"></span></div>
+                <div class="fc-ex" id="vcEx"></div>
+              </div>
+            </div>
+
+            <div class="fc-actions">
+              <button class="btn btn-ghost" id="vcPrevBtn">← 上一词</button>
+              <button class="btn btn-warning" id="vcAgainBtn">↻ 模糊 / 稍后再背</button>
+              <button class="btn btn-primary" id="vcKnowBtn">✓ 记住了 (+5 币)</button>
+              <button class="btn btn-ghost" id="vcNextBtn">下一词 →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 4: Writing Academy (Band 7.0 Models + Upgrades + Timed Editor) -->
+        <div class="drill-pane" id="drill-writing">
+          <div class="drill-toolbar">
+            <select id="wrPromptSelect" aria-label="选择写作精讲课"></select>
+            <div class="wr-timer-bar">
+              <span class="sp-timer-num" id="wrTimerReadout">40:00</span>
+              <button class="btn btn-primary btn-sm" id="wrTimerStartBtn">开始限时写作</button>
+              <button class="btn btn-ghost btn-sm" id="wrTimerResetBtn">重置计时</button>
+            </div>
+          </div>
+
+          <div class="wr-prompt-card" id="wrPromptCard"></div>
+
+          <div class="btn-group" style="margin-bottom:10px;">
+            <button class="btn btn-secondary btn-sm" id="wrToggleOutlineBtn">📐 四段式思路骨架</button>
+            <button class="btn btn-secondary btn-sm" id="wrToggleModelBtn">🌟 Band 7.0 范文逐段精讲</button>
+            <button class="btn btn-secondary btn-sm" id="wrToggleUpgradeBtn">🔧 5.0 → 6.5 病句升级对比</button>
+          </div>
+
+          <div class="wr-outline-card hidden" id="wrOutlineCard"></div>
+          <div class="wr-model-card hidden" id="wrModelCard"></div>
+          <div class="wr-upgrade-card hidden" id="wrUpgradeCard"></div>
+
+          <div class="wr-meta-row">
+            <span>当前字数：<strong id="wrWordCount">0</strong> 词 <span id="wrWordTarget" class="muted">（至少 250 词）</span></span>
+            <span class="save-hint" id="wrSaveHint">草稿自动保存</span>
+          </div>
+          <textarea id="wrTextarea" rows="10" placeholder="先看一遍上面的 7.0 范文拆解，再合起来自己限时写一遍（自动统计字数与保存草稿）..."></textarea>
+
+          <div class="rubric-box">
+            <strong>写完后 6.5 分四项自查清单：</strong>
+            <div class="rubric-grid">
+              <label><input type="checkbox" /> <strong>TR 回应任务</strong>：字数达标且完整回应所有问题 / 写了 Overview</label>
+              <label><input type="checkbox" /> <strong>CC 连贯衔接</strong>：四段分明，每段有中心句与逻辑连接</label>
+              <label><input type="checkbox" /> <strong>LR 词汇资源</strong>：无低级拼写错，核心词有同义替换</label>
+              <label><input type="checkbox" /> <strong>GRA 语法准确</strong>：检查过主谓一致、动词时态与单复数</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 5: 2026 Real Speaking Coach with Model Answers -->
+        <div class="drill-pane" id="drill-speaking">
+          <div class="speaking-grid">
+            <div class="speaking-subcard">
+              <h3>Part 1 · 2026 高频真题 + 6.5/7.0 示范答法</h3>
+              <div class="drill-toolbar">
+                <select id="sp1Select" aria-label="选择 Part 1 话题"></select>
+                <button class="btn btn-ghost btn-sm" id="sp1ReadBtn">🔊 随机考官提问</button>
+              </div>
+              <div class="sp1-cards" id="sp1List"></div>
+            </div>
+
+            <div class="speaking-subcard">
+              <h3>Part 2 &amp; Part 3 · 2026 万能串题卡 + 示范跟读</h3>
+              <div class="drill-toolbar">
+                <select id="sp2Select" aria-label="选择 Part 2 题卡"></select>
+                <span class="badge badge-phase" id="sp2CatBadge">科技类</span>
+              </div>
+              <div class="cue-card" id="sp2CueCard"></div>
+              <div class="sp-hint" id="sp2StoryHint"></div>
+
+              <div class="btn-group" style="margin-bottom:10px;">
+                <button class="btn btn-secondary btn-sm" id="sp2ToggleModelBtn">🌟 显示/隐藏 Band 7.0 示范回答</button>
+                <button class="btn btn-ghost btn-sm" id="sp2PlayModelBtn">🔊 朗读示范稿跟读</button>
+              </div>
+              <div class="sp-model-box hidden" id="sp2ModelBox"></div>
+
+              <div class="sp-timer-bar">
+                <span class="sp-timer-stage" id="sp2StageLabel">待开始</span>
+                <span class="sp-timer-num" id="sp2TimerNum">01:00</span>
+                <button class="btn btn-secondary btn-sm" id="sp2PrepBtn">1 分钟准备</button>
+                <button class="btn btn-primary btn-sm" id="sp2SpeakBtn">2 分钟作答</button>
+                <button class="btn btn-ghost btn-sm" id="sp2StopBtn">停止</button>
+              </div>
+
+              <label class="checkbox-inline" style="margin-top: 8px; display: inline-flex;">
+                <input type="checkbox" id="sp2EnableRec" />
+                作答时同时开启本地麦克风录音回听（纯本地不上传）
+              </label>
+              <div id="sp2AudioBox"></div>
+
+              <div class="sp3-box">
+                <strong>Part 3 深度追问 &amp; 破题思路：</strong>
+                <ul id="sp3List"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 6: Listening Spelling Dictation + Mistake Book -->
+        <div class="drill-pane" id="drill-dictation">
           <div class="drill-toolbar">
             <select id="dicSetSelect" aria-label="选择听写词包"></select>
             <div class="btn-group">
@@ -372,83 +575,9 @@
               <button class="btn btn-ghost btn-sm" id="dicResetBtn">清空重练</button>
             </div>
           </div>
-          <p class="small-muted">雅思听力填空拼错一个字母（或漏单复数）就是 0 分！点击每行 🔊 听音后在输入框拼写（按 Enter 自动跳下一个并朗读）。</p>
+          <p class="small-muted">点击 🔊 听音后在输入框拼写（按 Enter 自动跳下一个并朗读）；拼错的词会自动收录进「我的专属错词本」随时重测！</p>
           <div class="dic-grid" id="dicGrid"></div>
           <div class="drill-feedback" id="dicFeedback"></div>
-        </div>
-
-        <!-- Drill 2: Real Speaking Cue Cards & Timer -->
-        <div class="drill-pane" id="drill-speaking">
-          <div class="speaking-grid">
-            <div class="speaking-subcard">
-              <h3>Part 1 · 必考高频真题热身</h3>
-              <div class="drill-toolbar">
-                <select id="sp1Select" aria-label="选择 Part 1 话题"></select>
-                <button class="btn btn-ghost btn-sm" id="sp1ReadBtn">🔊 模拟考官提问</button>
-              </div>
-              <ol class="sp1-list" id="sp1List"></ol>
-              <p class="small-muted">建议每题说 2–4 句：<strong>直接回答 → 1 个原因/细节</strong>，不要只答 Yes/No。</p>
-            </div>
-
-            <div class="speaking-subcard">
-              <h3>Part 2 &amp; Part 3 · 当季真题题卡（真实 1m+2m 计时）</h3>
-              <div class="drill-toolbar">
-                <select id="sp2Select" aria-label="选择 Part 2 题卡"></select>
-                <span class="badge badge-phase" id="sp2CatBadge">科技类</span>
-              </div>
-              <div class="cue-card" id="sp2CueCard"></div>
-              <div class="sp-hint" id="sp2StoryHint"></div>
-
-              <div class="sp-timer-bar">
-                <span class="sp-timer-stage" id="sp2StageLabel">待开始</span>
-                <span class="sp-timer-num" id="sp2TimerNum">01:00</span>
-                <button class="btn btn-secondary btn-sm" id="sp2PrepBtn">开始 1 分钟准备</button>
-                <button class="btn btn-primary btn-sm" id="sp2SpeakBtn">开始 2 分钟作答</button>
-                <button class="btn btn-ghost btn-sm" id="sp2StopBtn">停止</button>
-              </div>
-
-              <label class="checkbox-inline" style="margin-top: 8px; display: inline-flex;">
-                <input type="checkbox" id="sp2EnableRec" />
-                作答时同时开启本地麦克风录音回听（纯本地不上传）
-              </label>
-              <div id="sp2AudioBox"></div>
-
-              <div class="sp3-box">
-                <strong>Part 3 深度追问（说满 3–5 句，讲原因+对比）：</strong>
-                <ul id="sp3List"></ul>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Drill 3: Computer-Delivered Writing Studio -->
-        <div class="drill-pane" id="drill-writing">
-          <div class="drill-toolbar">
-            <select id="wrPromptSelect" aria-label="选择写作真题"></select>
-            <div class="wr-timer-bar">
-              <span class="sp-timer-num" id="wrTimerReadout">40:00</span>
-              <button class="btn btn-primary btn-sm" id="wrTimerStartBtn">开始限时写作</button>
-              <button class="btn btn-ghost btn-sm" id="wrTimerResetBtn">重置计时</button>
-              <button class="btn btn-secondary btn-sm" id="wrToggleOutlineBtn">显示/隐藏 6.5 结构参考</button>
-            </div>
-          </div>
-          <div class="wr-prompt-card" id="wrPromptCard"></div>
-          <div class="wr-outline-card hidden" id="wrOutlineCard"></div>
-          <div class="wr-meta-row">
-            <span>当前字数：<strong id="wrWordCount">0</strong> 词 <span id="wrWordTarget" class="muted">（至少 250 词）</span></span>
-            <span class="save-hint" id="wrSaveHint">草稿自动保存</span>
-          </div>
-          <textarea id="wrTextarea" rows="11" placeholder="在这里模拟真实雅思机考直接打字写作（不建议依赖拼写纠错，写完留 3 分钟自己通读纠错）..."></textarea>
-
-          <div class="rubric-box">
-            <strong>写完后 6.5 分四项自查清单：</strong>
-            <div class="rubric-grid">
-              <label><input type="checkbox" /> <strong>TR 回应任务</strong>：字数达标且完整回应了题目所有问题/写出了 Overview</label>
-              <label><input type="checkbox" /> <strong>CC 连贯衔接</strong>：四段分明，每段开头有清晰中心句，逻辑过渡自然</label>
-              <label><input type="checkbox" /> <strong>LR 词汇资源</strong>：无明显高频词拼写错，核心词有同义替换不死板重复</label>
-              <label><input type="checkbox" /> <strong>GRA 语法准确</strong>：查了一遍主谓一致、动词时态、冠词与单复数</label>
-            </div>
-          </div>
         </div>
       </div>
     </section>
@@ -673,6 +802,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js"></script>
+  <script src="lessons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

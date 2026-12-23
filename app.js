@@ -4,6 +4,7 @@
 
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const DATA = window.IELTS_DATA;
+  const LESSONS = window.IELTS_LESSONS;
   const TOTAL_DAYS = DATA.PLAN_DAYS.length; // 112 days (16 weeks)
 
   // ---------- Helpers ----------
@@ -123,6 +124,9 @@
       notes: {},
       cambridgeLog: {}, // { 'c14-t1': { lRaw: '', rRaw: '', w1: false, w2: false, note: '' } }
       writingDrafts: {}, // { promptId: text }
+      masteredVocab: {}, // { 'deckId::word': true }
+      wrongDictationWords: [], // [{ word, meaning, part }]
+      completedLessons: {}, // { 'rd-1': true, 'ls-p1-housing': true }
       gamification: defaultGamification(),
       mockScores: [
         { id: 'm-init', label: '历史摸底起点', date: todayISO(), L: 5.0, R: 5.0, W: 5.0, S: 5.0, overall: 5.0 }
@@ -477,6 +481,39 @@
     daySel.value = state.activeDay;
   }
 
+  function inferLessonLink(task, dayNum) {
+    if (task.isCustom) return null;
+    const tag = task.tag || '';
+    const txt = task.text || '';
+    if (tag === '听写' || txt.includes('听写') || txt.includes('错词')) {
+      return { drill: 'dictation', label: '▶ 站内听写' };
+    }
+    if (tag === '词汇' || txt.includes('同义替换')) {
+      const deckIdx = (dayNum - 1) % LESSONS.VOCAB_DECKS.length;
+      return { drill: 'vocab', index: deckIdx, label: '▶ 站内背闪卡' };
+    }
+    if (tag === '阅读' || tag === '精读' || txt.includes('Reading') || txt.includes('Passage') || txt.includes('阅读')) {
+      const rdIdx = (dayNum - 1) % LESSONS.READING_PASSAGES.length;
+      return { drill: 'reading', index: rdIdx, label: '▶ 站内刷阅读' };
+    }
+    if (tag === '听力' || tag === '精听' || txt.includes('Listening') || txt.includes('Part 1') || txt.includes('Part 2') || txt.includes('Part 3') || txt.includes('Part 4') || txt.includes('听力')) {
+      const lsIdx = (dayNum - 1) % LESSONS.LISTENING_UNITS.length;
+      return { drill: 'listening', index: lsIdx, label: '▶ 站内听精听' };
+    }
+    if (tag === '写作' || tag === '精改' || txt.includes('Writing') || txt.includes('Task 1') || txt.includes('Task 2') || txt.includes('作文')) {
+      const wrIdx = txt.includes('Task 1') ? 3 : (dayNum - 1) % LESSONS.WRITING_LESSONS.length;
+      return { drill: 'writing', index: wrIdx, label: '▶ 站内学写作' };
+    }
+    if (tag === '口语' || tag === '听口' || txt.includes('口语') || txt.includes('Part 2') || txt.includes('朗读')) {
+      const spIdx = (dayNum - 1) % LESSONS.SPEAKING_2026.part2.length;
+      return { drill: 'speaking', index: spIdx, label: '▶ 站内练口语' };
+    }
+    if (tag === '真题' || tag === '模考') {
+      return { drill: 'reading', index: (dayNum - 1) % LESSONS.READING_PASSAGES.length, label: '▶ 站内刷真题' };
+    }
+    return null;
+  }
+
   function renderTaskList(containerId, tasks, dayNum) {
     const ul = document.getElementById(containerId);
     if (!tasks.length) {
@@ -488,6 +525,10 @@
     ul.innerHTML = tasks
       .map((t) => {
         const checked = Boolean(state.completedTasks[t.id]);
+        const link = inferLessonLink(t, dayNum);
+        const linkBtn = link
+          ? `<button type="button" class="task-go-btn" data-go-drill="${link.drill}" data-go-index="${link.index !== undefined ? link.index : ''}">${link.label}</button>`
+          : '';
         return `
           <li class="task-item ${checked ? 'done' : ''}">
             <input type="checkbox" id="chk-${t.id}" data-task-id="${t.id}" ${checked ? 'checked' : ''} />
@@ -498,6 +539,7 @@
                 <span class="task-mins">约 ${t.mins || 15} 分钟</span>
               </div>
             </div>
+            ${linkBtn}
             ${t.isCustom ? `<button class="task-del-btn" data-del-custom="${t.id}" data-day="${dayNum}" title="删除">×</button>` : ''}
           </li>
         `;
@@ -932,34 +974,451 @@
     }
   }
 
-  // ---------- Practice Studio (Dictation + Speaking + Writing) ----------
-  function initPracticeStudio() {
-    document.querySelectorAll('.drill-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.drill-tab-btn').forEach((b) => b.classList.remove('active'));
-        document.querySelectorAll('.drill-pane').forEach((p) => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`drill-${btn.dataset.drill}`).classList.add('active');
-      });
-    });
+  // ---------- All-in-One In-App Study Studio ----------
+  function openPracticeModule(drillName, idx) {
+    switchTab('practice');
+    document.querySelectorAll('.drill-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.drill === drillName));
+    document.querySelectorAll('.drill-pane').forEach((p) => p.classList.toggle('active', p.id === `drill-${drillName}`));
 
-    setupDictationStudio();
-    setupSpeakingStudio();
-    setupWritingStudio();
+    if (idx !== undefined && idx !== '' && !isNaN(Number(idx))) {
+      const n = Number(idx);
+      if (drillName === 'reading') {
+        const sel = document.getElementById('rdSelect');
+        if (sel && n < LESSONS.READING_PASSAGES.length) { sel.value = String(n); sel.dispatchEvent(new Event('change')); }
+      } else if (drillName === 'listening') {
+        const sel = document.getElementById('lsSelect');
+        if (sel && n < LESSONS.LISTENING_UNITS.length) { sel.value = String(n); sel.dispatchEvent(new Event('change')); }
+      } else if (drillName === 'vocab') {
+        const sel = document.getElementById('vcDeckSelect');
+        if (sel && n < LESSONS.VOCAB_DECKS.length) { sel.value = String(n); sel.dispatchEvent(new Event('change')); }
+      } else if (drillName === 'writing') {
+        const sel = document.getElementById('wrPromptSelect');
+        if (sel && n < LESSONS.WRITING_LESSONS.length) { sel.value = String(n); sel.dispatchEvent(new Event('change')); }
+      } else if (drillName === 'speaking') {
+        const sel = document.getElementById('sp2Select');
+        if (sel && n < LESSONS.SPEAKING_2026.part2.length) { sel.value = String(n); sel.dispatchEvent(new Event('change')); }
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // 1. Listening Dictation Studio
+  function initPracticeStudio() {
+    document.querySelectorAll('.drill-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openPracticeModule(btn.dataset.drill));
+    });
+
+    setupReadingLab();
+    setupListeningLab();
+    setupVocabFlashcards();
+    setupWritingStudio();
+    setupSpeakingStudio();
+    setupDictationStudio();
+  }
+
+  // Module 1: Split-Screen Academic Reading Lab
+  function setupReadingLab() {
+    const sel = document.getElementById('rdSelect');
+    sel.innerHTML = LESSONS.READING_PASSAGES.map(
+      (p, i) => `<option value="${i}">${escapeHtml(p.level)} · ${escapeHtml(p.topic)} (${state.completedLessons[p.id] ? '✓ 已练' : '8 题'})</option>`
+    ).join('');
+
+    let rdTimer = null;
+    let rdRemain = 1080;
+
+    function stopRdTimer() {
+      if (rdTimer) { clearInterval(rdTimer); rdTimer = null; }
+      document.getElementById('rdTimerBtn').textContent = '开始计时';
+    }
+
+    function renderReading() {
+      stopRdTimer();
+      const p = LESSONS.READING_PASSAGES[Number(sel.value)];
+      rdRemain = p.timeMins * 60;
+      document.getElementById('rdLevelBadge').textContent = p.level;
+      document.getElementById('rdTimerReadout').textContent = formatMMSS(rdRemain);
+      document.getElementById('rdTitle').textContent = p.title;
+      document.getElementById('rdFeedback').innerHTML = '';
+      document.getElementById('rdParaphraseBox').classList.add('hidden');
+
+      document.getElementById('rdArticleBody').innerHTML = p.paragraphs
+        .map((para) => `<div class="reading-para" data-rd-para="${para.label}"><span class="para-letter">${para.label}</span>${escapeHtml(para.text)}</div>`)
+        .join('');
+
+      document.getElementById('rdParaphraseList').innerHTML = p.paraphrases
+        .map(([a, b]) => `<span class="para-chip">${escapeHtml(a)} ↔ ${escapeHtml(b)}</span>`)
+        .join('');
+
+      document.getElementById('rdQuestionsList').innerHTML = p.questions
+        .map((q, qi) => {
+          let inputHtml = '';
+          if (q.type === 'tfng') {
+            inputHtml = `<div class="rd-opts">${['TRUE', 'FALSE', 'NOT GIVEN']
+              .map((opt) => `<label class="rd-opt-label"><input type="radio" name="rd-${p.id}-${qi}" value="${opt}" /> ${opt}</label>`)
+              .join('')}</div>`;
+          } else if (q.type === 'mcq') {
+            inputHtml = `<div class="rd-mcq-opts">${q.options
+              .map((opt) => `<label class="rd-opt-label"><input type="radio" name="rd-${p.id}-${qi}" value="${opt[0]}" /> ${escapeHtml(opt)}</label>`)
+              .join('')}</div>`;
+          } else {
+            inputHtml = `<input type="text" class="dic-input" data-rd-fill="${qi}" placeholder="输入 1 个英文单词（ONE WORD ONLY）" autocomplete="off" spellcheck="false" />`;
+          }
+          return `
+            <div class="rd-q-card" data-rd-qcard="${qi}">
+              <div class="rd-q-text">${escapeHtml(q.text)}</div>
+              ${inputHtml}
+              <div class="rd-explain hidden" data-rd-exp="${qi}"></div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    sel.addEventListener('change', renderReading);
+
+    document.getElementById('rdTimerBtn').addEventListener('click', () => {
+      if (rdTimer) {
+        stopRdTimer();
+      } else {
+        document.getElementById('rdTimerBtn').textContent = '暂停';
+        rdTimer = setInterval(() => {
+          rdRemain--;
+          document.getElementById('rdTimerReadout').textContent = formatMMSS(rdRemain);
+          if (rdRemain <= 0) {
+            stopRdTimer();
+            playChime();
+            showToast('⏰ 本篇阅读建议时间到！点击提交看解析');
+          }
+        }, 1000);
+      }
+    });
+
+    document.getElementById('rdQuestionsList').addEventListener('click', (e) => {
+      const locBtn = e.target.closest('[data-locate-para]');
+      if (!locBtn) return;
+      const paraKey = locBtn.dataset.locatePara.split('/')[0];
+      document.querySelectorAll('#rdArticleBody .reading-para').forEach((el) => el.classList.remove('highlighted'));
+      const target = document.querySelector(`#rdArticleBody [data-rd-para="${paraKey}"]`);
+      if (target) {
+        target.classList.add('highlighted');
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+
+    document.getElementById('rdSubmitBtn').addEventListener('click', () => {
+      stopRdTimer();
+      const p = LESSONS.READING_PASSAGES[Number(sel.value)];
+      let ok = 0;
+
+      p.questions.forEach((q, qi) => {
+        const card = document.querySelector(`[data-rd-qcard="${qi}"]`);
+        const exp = document.querySelector(`[data-rd-exp="${qi}"]`);
+        let userAns = '';
+        if (q.type === 'fill') {
+          const inp = document.querySelector(`[data-rd-fill="${qi}"]`);
+          userAns = inp ? inp.value.trim().toLowerCase() : '';
+        } else {
+          const checked = document.querySelector(`input[name="rd-${p.id}-${qi}"]:checked`);
+          userAns = checked ? checked.value.trim().toLowerCase() : '';
+        }
+        const valid = [q.answer.toLowerCase(), ...(q.altAnswers || []).map((a) => a.toLowerCase())];
+        const isOk = valid.includes(userAns);
+        if (isOk) ok++;
+        card.classList.remove('correct', 'wrong');
+        card.classList.add(isOk ? 'correct' : 'wrong');
+        exp.classList.remove('hidden');
+        exp.innerHTML = `${isOk ? '✓ 答对' : `✗ 正确答案：<strong>${escapeHtml(q.answer)}</strong>`} · <button type="button" class="rd-locate-btn" data-locate-para="${q.para}">📍 高亮原文 ${q.para} 段</button><br/>${escapeHtml(q.explain)}`;
+      });
+
+      document.getElementById('rdParaphraseBox').classList.remove('hidden');
+      const estBand = DATA.rawToReadingBand(Math.round((ok / p.questions.length) * 40));
+      document.getElementById('rdFeedback').innerHTML =
+        `<div class="fb-box ${ok >= 6 ? 'fb-ok' : 'fb-err'}">本篇答对 <strong>${ok} / ${p.questions.length}</strong> 题（折合 A 类阅读约 <strong>${estBand.toFixed(1)} 分</strong>）。点击任意解析中的「📍 高亮原文」即可直接精读定位句，下方已解锁本篇同义替换表！</div>`;
+
+      if (!state.completedLessons[p.id]) {
+        state.completedLessons[p.id] = true;
+        grantRewardPoints(30, 30, `📖 完成站内阅读「${p.topic}」`);
+        launchConfetti();
+        saveState();
+        renderHeaderAndKpis();
+      }
+    });
+
+    document.getElementById('rdResetBtn').addEventListener('click', renderReading);
+    renderReading();
+  }
+
+  // Module 2: Full Listening Simulation (Part 1–4 Continuous & Line-by-Line TTS)
+  function setupListeningLab() {
+    const sel = document.getElementById('lsSelect');
+    sel.innerHTML = LESSONS.LISTENING_UNITS.map(
+      (u, i) => `<option value="${i}">${escapeHtml(u.part)} · ${escapeHtml(u.title)}</option>`
+    ).join('');
+
+    let playQueueActive = false;
+
+    function stopListeningAudio() {
+      playQueueActive = false;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.querySelectorAll('.ls-line').forEach((el) => el.classList.remove('speaking-now'));
+      document.getElementById('lsNowPlaying').textContent = '已停止 · 可点击重新播放或点击原文单句精听';
+    }
+
+    function speakLine(unit, idx, continueChain) {
+      if (!('speechSynthesis' in window)) {
+        showToast('当前浏览器不支持语音合成，请点「显示精听原文」学习');
+        return;
+      }
+      if (idx >= unit.script.length) {
+        stopListeningAudio();
+        document.getElementById('lsNowPlaying').textContent = '✓ 本段音频播放完毕！可以提交批改或点原文精听';
+        return;
+      }
+      const line = unit.script[idx];
+      document.querySelectorAll('.ls-line').forEach((el) => el.classList.remove('speaking-now'));
+      const lineEl = document.querySelector(`[data-ls-line="${idx}"]`);
+      if (lineEl) lineEl.classList.add('speaking-now');
+      document.getElementById('lsNowPlaying').textContent = `🔊 正在播放第 ${idx + 1}/${unit.script.length} 句（${line.spk}）...`;
+
+      const u = new SpeechSynthesisUtterance(line.text);
+      u.lang = document.getElementById('lsAccentSelect').value || 'en-GB';
+      u.rate = Number(document.getElementById('lsRateSelect').value) || 0.98;
+      // Subtle pitch shift for multi-speaker dialogues
+      u.pitch = line.spk === 'Student' ? 1.08 : 0.96;
+      u.onend = () => {
+        if (continueChain && playQueueActive) {
+          setTimeout(() => { if (playQueueActive) speakLine(unit, idx + 1, true); }, 350);
+        }
+      };
+      window.speechSynthesis.speak(u);
+    }
+
+    function renderListening() {
+      stopListeningAudio();
+      const unit = LESSONS.LISTENING_UNITS[Number(sel.value)];
+      document.getElementById('lsTipText').textContent = `💡 答题技巧：${unit.tip}`;
+      document.getElementById('lsNowPlaying').textContent = '准备就绪 · 点击「从头播放完整音频」边听边做题';
+      document.getElementById('lsFeedback').innerHTML = '';
+      document.getElementById('lsScriptPanel').classList.add('hidden');
+      document.querySelector('.ls-grid').classList.remove('with-script');
+
+      document.getElementById('lsScriptLines').innerHTML = unit.script
+        .map((s, i) => `<div class="ls-line" data-ls-line="${i}"><span class="ls-spk">${escapeHtml(s.spk)}:</span>${escapeHtml(s.text)}</div>`)
+        .join('');
+
+      document.getElementById('lsQuestionsList').innerHTML = unit.questions
+        .map((q, qi) => {
+          const inpHtml = q.type === 'mcq'
+            ? `<div class="rd-mcq-opts">${q.options.map((o) => `<label class="rd-opt-label"><input type="radio" name="ls-${unit.id}-${qi}" value="${o[0]}" /> ${escapeHtml(o)}</label>`).join('')}</div>`
+            : `<input type="text" class="dic-input" data-ls-fill="${qi}" placeholder="边听边输入答案词 / 数字" autocomplete="off" spellcheck="false" />`;
+          return `
+            <div class="rd-q-card" data-ls-qcard="${qi}">
+              <div class="rd-q-text">${escapeHtml(q.text)}</div>
+              ${inpHtml}
+              <div class="rd-explain hidden" data-ls-exp="${qi}"></div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    sel.addEventListener('change', renderListening);
+
+    document.getElementById('lsPlayAllBtn').addEventListener('click', () => {
+      stopListeningAudio();
+      playQueueActive = true;
+      const unit = LESSONS.LISTENING_UNITS[Number(sel.value)];
+      speakLine(unit, 0, true);
+    });
+
+    document.getElementById('lsStopBtn').addEventListener('click', stopListeningAudio);
+
+    document.getElementById('lsToggleScriptBtn').addEventListener('click', () => {
+      const panel = document.getElementById('lsScriptPanel');
+      const nowHidden = panel.classList.toggle('hidden');
+      document.querySelector('.ls-grid').classList.toggle('with-script', !nowHidden);
+    });
+
+    document.getElementById('lsScriptLines').addEventListener('click', (e) => {
+      const lineEl = e.target.closest('[data-ls-line]');
+      if (!lineEl) return;
+      stopListeningAudio();
+      const unit = LESSONS.LISTENING_UNITS[Number(sel.value)];
+      speakLine(unit, Number(lineEl.dataset.lsLine), false);
+    });
+
+    document.getElementById('lsSubmitBtn').addEventListener('click', () => {
+      stopListeningAudio();
+      const unit = LESSONS.LISTENING_UNITS[Number(sel.value)];
+      let ok = 0;
+      unit.questions.forEach((q, qi) => {
+        const card = document.querySelector(`[data-ls-qcard="${qi}"]`);
+        const exp = document.querySelector(`[data-ls-exp="${qi}"]`);
+        let ans = '';
+        if (q.type === 'mcq') {
+          const chk = document.querySelector(`input[name="ls-${unit.id}-${qi}"]:checked`);
+          ans = chk ? chk.value.trim().toLowerCase() : '';
+        } else {
+          const inp = document.querySelector(`[data-ls-fill="${qi}"]`);
+          ans = inp ? inp.value.trim().toLowerCase() : '';
+        }
+        const isOk = ans === q.answer.toLowerCase();
+        if (isOk) ok++;
+        card.classList.remove('correct', 'wrong');
+        card.classList.add(isOk ? 'correct' : 'wrong');
+        exp.classList.remove('hidden');
+        exp.innerHTML = `${isOk ? '✓ 正确' : `✗ 正确答案：<strong>${escapeHtml(q.answer)}</strong>`}<br/>${escapeHtml(q.explain)}`;
+      });
+
+      document.getElementById('lsScriptPanel').classList.remove('hidden');
+      document.querySelector('.ls-grid').classList.add('with-script');
+      document.getElementById('lsFeedback').innerHTML =
+        `<div class="fb-box ${ok >= Math.ceil(unit.questions.length * 0.7) ? 'fb-ok' : 'fb-err'}">本套听力答对 <strong>${ok} / ${unit.questions.length}</strong> 题！右侧精听原文已展开，点击任意一句即可单句反复精听。</div>`;
+
+      if (!state.completedLessons[unit.id]) {
+        state.completedLessons[unit.id] = true;
+        grantRewardPoints(30, 30, `🎧 完成站内听力精听「${unit.part}」`);
+        launchConfetti();
+        saveState();
+        renderHeaderAndKpis();
+      }
+    });
+
+    document.getElementById('lsResetBtn').addEventListener('click', renderListening);
+    renderListening();
+  }
+
+  // Module 3: 120 Core Paraphrase Vocab Flashcards
+  function setupVocabFlashcards() {
+    const sel = document.getElementById('vcDeckSelect');
+    sel.innerHTML = LESSONS.VOCAB_DECKS.map((d, i) => `<option value="${i}">${escapeHtml(d.title)}</option>`).join('');
+
+    let vcIdx = 0;
+    let reviewOnly = false;
+    let flipped = false;
+
+    function getActiveCards() {
+      const deck = LESSONS.VOCAB_DECKS[Number(sel.value)];
+      if (!reviewOnly) return deck.cards;
+      const unmastered = deck.cards.filter((c) => !state.masteredVocab[`${deck.id}::${c.word}`]);
+      return unmastered.length ? unmastered : deck.cards;
+    }
+
+    function renderCard() {
+      const deck = LESSONS.VOCAB_DECKS[Number(sel.value)];
+      const cards = getActiveCards();
+      if (vcIdx >= cards.length) vcIdx = 0;
+      if (vcIdx < 0) vcIdx = cards.length - 1;
+      const card = cards[vcIdx];
+      const masteredCount = deck.cards.filter((c) => state.masteredVocab[`${deck.id}::${c.word}`]).length;
+
+      document.getElementById('vcProgressBadge').textContent = `${vcIdx + 1} / ${cards.length}`;
+      document.getElementById('vcMasteredBadge').textContent = `已掌握 ${masteredCount}/${deck.cards.length}`;
+      document.getElementById('vcPos').textContent = card.pos;
+      document.getElementById('vcWord').textContent = card.word;
+      document.getElementById('vcZh').textContent = card.zh;
+      document.getElementById('vcSyn').textContent = card.syn;
+      document.getElementById('vcEx').textContent = `例句：${card.ex}`;
+
+      document.getElementById('vcBack').classList.toggle('hidden', !flipped);
+      document.getElementById('vcTapHint').classList.toggle('hidden', flipped);
+    }
+
+    sel.addEventListener('change', () => { vcIdx = 0; flipped = false; renderCard(); });
+
+    document.getElementById('vcCard').addEventListener('click', (e) => {
+      if (e.target.closest('#vcSpeakBtn')) return;
+      flipped = !flipped;
+      renderCard();
+    });
+
+    document.getElementById('vcSpeakBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cards = getActiveCards();
+      if (cards[vcIdx]) speakText(cards[vcIdx].word, 'en-GB', 0.9);
+    });
+
+    document.getElementById('vcPrevBtn').addEventListener('click', () => { vcIdx--; flipped = false; renderCard(); });
+    document.getElementById('vcNextBtn').addEventListener('click', () => { vcIdx++; flipped = false; renderCard(); });
+
+    document.getElementById('vcAgainBtn').addEventListener('click', () => {
+      const deck = LESSONS.VOCAB_DECKS[Number(sel.value)];
+      const card = getActiveCards()[vcIdx];
+      delete state.masteredVocab[`${deck.id}::${card.word}`];
+      saveState();
+      vcIdx++;
+      flipped = false;
+      renderCard();
+    });
+
+    document.getElementById('vcKnowBtn').addEventListener('click', () => {
+      const deck = LESSONS.VOCAB_DECKS[Number(sel.value)];
+      const card = getActiveCards()[vcIdx];
+      const key = `${deck.id}::${card.word}`;
+      if (!state.masteredVocab[key]) {
+        state.masteredVocab[key] = true;
+        grantRewardPoints(5, 5, `🧠 掌握核心词「${card.word}」`);
+      }
+      saveState();
+      renderHeaderAndKpis();
+      vcIdx++;
+      flipped = false;
+      renderCard();
+    });
+
+    document.getElementById('vcReviewOnlyBtn').addEventListener('click', (e) => {
+      reviewOnly = !reviewOnly;
+      e.target.textContent = reviewOnly ? '显示全部 20 词' : '只刷未掌握词';
+      vcIdx = 0;
+      flipped = false;
+      renderCard();
+    });
+
+    document.getElementById('vcResetDeckBtn').addEventListener('click', () => {
+      const deck = LESSONS.VOCAB_DECKS[Number(sel.value)];
+      deck.cards.forEach((c) => delete state.masteredVocab[`${deck.id}::${c.word}`]);
+      saveState();
+      vcIdx = 0;
+      flipped = false;
+      renderCard();
+      showToast('已重置本词包掌握记录');
+    });
+
+    renderCard();
+  }
+
+  // Module 6: Listening Dictation Studio (+ Auto Mistake Book!)
   function setupDictationStudio() {
     const sel = document.getElementById('dicSetSelect');
-    sel.innerHTML = DATA.DICTATION_SETS.map((s, i) => `<option value="${i}">${escapeHtml(s.title)}</option>`).join('');
     let currentFocusIdx = 0;
+
+    function getAllSets() {
+      const base = DATA.DICTATION_SETS.slice();
+      if (state.wrongDictationWords && state.wrongDictationWords.length) {
+        base.unshift({
+          id: 'dic-mistakes',
+          title: `⭐ 我的专属错词本（待清零 ${state.wrongDictationWords.length} 词）`,
+          words: state.wrongDictationWords
+        });
+      }
+      return base;
+    }
+
+    function populateDicSelect(keepId) {
+      const sets = getAllSets();
+      sel.innerHTML = sets.map((s, i) => `<option value="${i}" data-set-id="${s.id}">${escapeHtml(s.title)}</option>`).join('');
+      if (keepId) {
+        const idx = sets.findIndex((s) => s.id === keepId);
+        if (idx >= 0) sel.value = String(idx);
+      }
+    }
 
     function getAccent() {
       return document.getElementById('dicAccentSelect').value || 'en-GB';
     }
 
     function renderDic() {
-      const set = DATA.DICTATION_SETS[Number(sel.value)];
+      const sets = getAllSets();
+      const set = sets[Number(sel.value)] || sets[0];
       currentFocusIdx = 0;
       document.getElementById('dicFeedback').innerHTML = '';
       document.getElementById('dicGrid').innerHTML = set.words
@@ -977,6 +1436,7 @@
         .join('');
     }
 
+    populateDicSelect();
     sel.addEventListener('change', renderDic);
 
     document.getElementById('dicGrid').addEventListener('click', (e) => {
@@ -984,7 +1444,7 @@
       if (!btn) return;
       const idx = Number(btn.dataset.dicPlay);
       currentFocusIdx = idx;
-      const set = DATA.DICTATION_SETS[Number(sel.value)];
+      const set = getAllSets()[Number(sel.value)];
       speakText(set.words[idx].word, getAccent(), 0.9);
       const inp = document.querySelector(`.dic-input[data-dic-idx="${idx}"]`);
       if (inp) inp.focus();
@@ -995,7 +1455,7 @@
       const inp = e.target.closest('.dic-input');
       if (!inp) return;
       e.preventDefault();
-      const set = DATA.DICTATION_SETS[Number(sel.value)];
+      const set = getAllSets()[Number(sel.value)];
       const next = Number(inp.dataset.dicIdx) + 1;
       if (next < set.words.length) {
         currentFocusIdx = next;
@@ -1006,14 +1466,17 @@
     });
 
     document.getElementById('dicPlayCurrentBtn').addEventListener('click', () => {
-      const set = DATA.DICTATION_SETS[Number(sel.value)];
+      const set = getAllSets()[Number(sel.value)];
       speakText(set.words[currentFocusIdx].word, getAccent(), 0.9);
     });
 
     document.getElementById('dicCheckAllBtn').addEventListener('click', () => {
-      const set = DATA.DICTATION_SETS[Number(sel.value)];
+      const sets = getAllSets();
+      const set = sets[Number(sel.value)];
       let ok = 0;
       const wrongList = [];
+      if (!state.wrongDictationWords) state.wrongDictationWords = [];
+
       set.words.forEach((w, i) => {
         const inp = document.querySelector(`.dic-input[data-dic-idx="${i}"]`);
         const row = document.querySelector(`[data-dic-row="${i}"]`);
@@ -1023,15 +1486,24 @@
         if (inp.value.trim().toLowerCase() === w.word.toLowerCase()) {
           ok++;
           row.classList.add('correct');
+          if (set.id === 'dic-mistakes') {
+            state.wrongDictationWords = state.wrongDictationWords.filter((x) => x.word.toLowerCase() !== w.word.toLowerCase());
+          }
         } else {
           row.classList.add('wrong');
           wrongList.push(w.word);
+          if (!state.wrongDictationWords.some((x) => x.word.toLowerCase() === w.word.toLowerCase())) {
+            state.wrongDictationWords.push({ ...w });
+          }
         }
       });
+
+      saveState();
+      populateDicSelect(set.id);
       const fb = document.getElementById('dicFeedback');
       fb.innerHTML = ok === set.words.length
         ? `<div class="fb-box fb-ok">🎉 全对（${ok}/${set.words.length}）！这组雅思听力拼写陷阱彻底拿下了！</div>`
-        : `<div class="fb-box fb-err">答对 <strong>${ok}/${set.words.length}</strong> 词。建议把拼错的词复制到今日复盘笔记：<code>${wrongList.join(', ')}</code></div>`;
+        : `<div class="fb-box fb-err">答对 <strong>${ok}/${set.words.length}</strong> 词。拼错的 <strong>${wrongList.length}</strong> 个词已自动加入下拉列表顶部「⭐ 我的专属错词本」，下次可以直接专门重测！</div>`;
     });
 
     document.getElementById('dicShowAnsBtn').addEventListener('click', () => {
@@ -1042,31 +1514,51 @@
     renderDic();
   }
 
-  // 2. Speaking Studio (Part 1 + Part 2 1m+2m Timer + Recording + Part 3)
+  // Module 5: 2026 Speaking Coach (Model Answers + Audio Read-Aloud + 1m/2m Timer)
   function setupSpeakingStudio() {
     const sp1Sel = document.getElementById('sp1Select');
-    sp1Sel.innerHTML = DATA.SPEAKING_TOPICS.part1.map((p, i) => `<option value="${i}">${escapeHtml(p.topic)}</option>`).join('');
+    sp1Sel.innerHTML = LESSONS.SPEAKING_2026.part1.map((p, i) => `<option value="${i}">${escapeHtml(p.topic)}</option>`).join('');
 
     function renderSp1() {
-      const p = DATA.SPEAKING_TOPICS.part1[Number(sp1Sel.value)];
-      document.getElementById('sp1List').innerHTML = p.qs.map((q) => `<li>${escapeHtml(q)}</li>`).join('');
+      const p = LESSONS.SPEAKING_2026.part1[Number(sp1Sel.value)];
+      document.getElementById('sp1List').innerHTML = p.items
+        .map(
+          (it, idx) => `
+          <div class="sp1-item">
+            <div class="sp1-q">
+              <span>${idx + 1}. ${escapeHtml(it.q)}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-sp1-play="${idx}" title="听示范回答">🔊 示范</button>
+            </div>
+            <div class="sp1-a"><strong>Band 7.0 参考：</strong>${escapeHtml(it.a)}</div>
+          </div>
+        `
+        )
+        .join('');
     }
     sp1Sel.addEventListener('change', renderSp1);
+
+    document.getElementById('sp1List').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sp1-play]');
+      if (!btn) return;
+      const p = LESSONS.SPEAKING_2026.part1[Number(sp1Sel.value)];
+      speakText(p.items[Number(btn.dataset.sp1Play)].a, 'en-GB', 0.95);
+    });
+
     document.getElementById('sp1ReadBtn').addEventListener('click', () => {
-      const p = DATA.SPEAKING_TOPICS.part1[Number(sp1Sel.value)];
-      const randQ = p.qs[Math.floor(Math.random() * p.qs.length)];
-      speakText(randQ, 'en-GB', 0.95);
-      showToast(`考官随机提问：${randQ}`);
+      const p = LESSONS.SPEAKING_2026.part1[Number(sp1Sel.value)];
+      const rand = p.items[Math.floor(Math.random() * p.items.length)];
+      speakText(rand.q, 'en-GB', 0.95);
+      showToast(`考官提问：${rand.q}`);
     });
     renderSp1();
 
     const sp2Sel = document.getElementById('sp2Select');
-    sp2Sel.innerHTML = DATA.SPEAKING_TOPICS.part2
+    sp2Sel.innerHTML = LESSONS.SPEAKING_2026.part2
       .map((c, i) => `<option value="${i}">题卡 ${i + 1} · ${escapeHtml(c.category)}</option>`)
       .join('');
 
     function renderSp2() {
-      const c = DATA.SPEAKING_TOPICS.part2[Number(sp2Sel.value)];
+      const c = LESSONS.SPEAKING_2026.part2[Number(sp2Sel.value)];
       document.getElementById('sp2CatBadge').textContent = c.category;
       document.getElementById('sp2CueCard').innerHTML = `
         <strong>${escapeHtml(c.title)}</strong>
@@ -1074,10 +1566,22 @@
         <ul>${c.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>
       `;
       document.getElementById('sp2StoryHint').textContent = `💡 CS 串题建议：${c.storyHint}`;
-      document.getElementById('sp3List').innerHTML = c.part3.map((q) => `<li>${escapeHtml(q)}</li>`).join('');
+      document.getElementById('sp2ModelBox').textContent = c.modelAnswer;
+      document.getElementById('sp2ModelBox').classList.add('hidden');
+      document.getElementById('sp3List').innerHTML = c.part3
+        .map((item) => `<li><strong>${escapeHtml(item.q)}</strong><br/><span class="small-muted">思路：${escapeHtml(item.tip)}</span></li>`)
+        .join('');
     }
     sp2Sel.addEventListener('change', renderSp2);
     renderSp2();
+
+    document.getElementById('sp2ToggleModelBtn').addEventListener('click', () => {
+      document.getElementById('sp2ModelBox').classList.toggle('hidden');
+    });
+    document.getElementById('sp2PlayModelBtn').addEventListener('click', () => {
+      const c = LESSONS.SPEAKING_2026.part2[Number(sp2Sel.value)];
+      speakText(c.modelAnswer, 'en-GB', 0.94);
+    });
 
     let spTimer = null;
     let spRemain = 60;
@@ -1123,7 +1627,7 @@
         if (spRemain <= 0) {
           stopSpeakingAll();
           playChime();
-          showToast('🎙️ 2 分钟时间到！可回听录音或继续练 Part 3 追问');
+          showToast('🎙️ 2 分钟时间到！可回听录音或点开示范稿对比表达');
         }
       }, 1000);
     }
@@ -1150,17 +1654,17 @@
     });
   }
 
-  // 3. Computer-Delivered Writing Studio
+  // Module 4: Writing Academy (Band 7.0 Model Essay + Sentence Upgrades + Timed Editor)
   function setupWritingStudio() {
     const sel = document.getElementById('wrPromptSelect');
     const ta = document.getElementById('wrTextarea');
-    sel.innerHTML = DATA.WRITING_PROMPTS.map((p, i) => `<option value="${i}">${escapeHtml(p.title)}</option>`).join('');
+    sel.innerHTML = LESSONS.WRITING_LESSONS.map((p, i) => `<option value="${i}">${escapeHtml(p.type)} · ${escapeHtml(p.title)}</option>`).join('');
 
     let wrTimer = null;
     let wrRemain = 2400;
 
     function updateWordCount() {
-      const p = DATA.WRITING_PROMPTS[Number(sel.value)];
+      const p = LESSONS.WRITING_LESSONS[Number(sel.value)];
       const words = ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0;
       const el = document.getElementById('wrWordCount');
       el.textContent = words;
@@ -1174,12 +1678,39 @@
 
     function renderWriting() {
       stopWrTimer();
-      const p = DATA.WRITING_PROMPTS[Number(sel.value)];
+      const p = LESSONS.WRITING_LESSONS[Number(sel.value)];
       wrRemain = p.mins * 60;
       document.getElementById('wrTimerReadout').textContent = formatMMSS(wrRemain);
       document.getElementById('wrPromptCard').textContent = p.prompt;
       document.getElementById('wrOutlineCard').textContent = p.outline;
       document.getElementById('wrOutlineCard').classList.add('hidden');
+
+      document.getElementById('wrModelCard').innerHTML = p.modelEssay
+        .map(
+          (m) => `
+          <div class="wr-model-para">
+            <strong>${escapeHtml(m.para)}</strong>
+            <div class="wr-model-en">${escapeHtml(m.en)}</div>
+            <div class="wr-model-cn">💡 ${escapeHtml(m.cn)}</div>
+          </div>
+        `
+        )
+        .join('');
+      document.getElementById('wrModelCard').classList.add('hidden');
+
+      document.getElementById('wrUpgradeCard').innerHTML = p.upgrades
+        .map(
+          (u) => `
+          <div class="wr-up-item">
+            <div class="wr-up-bad">${escapeHtml(u.bad)}</div>
+            <div class="wr-up-good">✓ 6.5–7.0 升级：${escapeHtml(u.good)}</div>
+            <div class="small-muted" style="margin-top:4px;">解析：${escapeHtml(u.why)}</div>
+          </div>
+        `
+        )
+        .join('');
+      document.getElementById('wrUpgradeCard').classList.add('hidden');
+
       document.getElementById('wrWordTarget').textContent = `（至少 ${p.minWords} 词 · 建议 ${p.minWords + 20}–${p.minWords + 50} 词）`;
       ta.value = state.writingDrafts[p.id] || '';
       updateWordCount();
@@ -1188,7 +1719,7 @@
     sel.addEventListener('change', renderWriting);
 
     ta.addEventListener('input', () => {
-      const p = DATA.WRITING_PROMPTS[Number(sel.value)];
+      const p = LESSONS.WRITING_LESSONS[Number(sel.value)];
       state.writingDrafts[p.id] = ta.value;
       saveState();
       updateWordCount();
@@ -1197,6 +1728,12 @@
 
     document.getElementById('wrToggleOutlineBtn').addEventListener('click', () => {
       document.getElementById('wrOutlineCard').classList.toggle('hidden');
+    });
+    document.getElementById('wrToggleModelBtn').addEventListener('click', () => {
+      document.getElementById('wrModelCard').classList.toggle('hidden');
+    });
+    document.getElementById('wrToggleUpgradeBtn').addEventListener('click', () => {
+      document.getElementById('wrUpgradeCard').classList.toggle('hidden');
     });
 
     document.getElementById('wrTimerStartBtn').addEventListener('click', () => {
@@ -1210,14 +1747,14 @@
           if (wrRemain <= 0) {
             stopWrTimer();
             playChime();
-            showToast('⏰ 写作时间到！请用下方 6.5 四项自查表通读检查语法');
+            showToast('⏰ 写作时间到！请对照 Band 7.0 范文和自查表修改');
           }
         }, 1000);
       }
     });
 
     document.getElementById('wrTimerResetBtn').addEventListener('click', () => {
-      const p = DATA.WRITING_PROMPTS[Number(sel.value)];
+      const p = LESSONS.WRITING_LESSONS[Number(sel.value)];
       stopWrTimer();
       wrRemain = p.mins * 60;
       document.getElementById('wrTimerReadout').textContent = formatMMSS(wrRemain);
@@ -1509,6 +2046,11 @@
     });
 
     document.getElementById('tab-today').addEventListener('click', (e) => {
+      const goBtn = e.target.closest('[data-go-drill]');
+      if (goBtn) {
+        openPracticeModule(goBtn.dataset.goDrill, goBtn.dataset.goIndex);
+        return;
+      }
       const del = e.target.closest('[data-del-custom]');
       if (!del) return;
       const d = Number(del.dataset.day);

@@ -1,18 +1,30 @@
 {
-  "name": "雅思 6.5 真题打卡 · CS 28Fall",
+  "name": "雅思 6.5 一站式真题打卡 · CS 28Fall",
   "short_name": "雅思6.5打卡",
-  "description": "面向低自制力与计算机专业考生的剑雅 14–20 真题 16 周游戏化打卡 App",
+  "description": "免找资料一站式雅思 5.0→6.5/7.0 自学 App：内置分屏阅读、Part 1-4 听力精听、120 核心闪卡、Band 7.0 写作与 2026 口语示范",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f6f7fa",
   "theme_color": "#0f766e",
   "orientation": "any",
   "icons": [
     {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

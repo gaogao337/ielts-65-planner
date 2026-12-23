@@ -1,13 +1,16 @@
-// Lightweight Offline Service Worker for PWA install on Android & iPad
-const CACHE_NAME = 'ielts-65-planner-v2';
+// Offline Service Worker v3 (includes lessons.js & PNG icons for Android Chrome PWA)
+const CACHE_NAME = 'ielts-65-planner-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
+  './lessons.js',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

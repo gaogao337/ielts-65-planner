@@ -614,6 +614,204 @@ select:focus, input:focus, textarea:focus {
 .reuse-tip-box { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--primary-soft); font-size: 13px; }
 .reuse-tip-box ul { margin: 6px 0 0; padding-left: 18px; }
 
+/* In-App All-In-One Study Studio: Split Reading, Listening, Flashcards, Writing Models, Speaking */
+.task-go-btn {
+  border: 1px solid rgba(15, 118, 110, 0.3);
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: 7px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  align-self: center;
+}
+.task-go-btn:hover { background: var(--primary); color: #fff; }
+
+.reading-split {
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 16px;
+  align-items: start;
+}
+.reading-left, .reading-right {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--surface-alt);
+  max-height: 68vh;
+  overflow-y: auto;
+}
+.reading-para {
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  font-size: 14.5px;
+  line-height: 1.75;
+  transition: background 0.2s;
+}
+.reading-para.highlighted {
+  background: #fef08a;
+  color: #0f172a;
+}
+[data-theme="dark"] .reading-para.highlighted {
+  background: rgba(250, 204, 21, 0.28);
+  color: #fef9c3;
+}
+.para-letter {
+  display: inline-block;
+  font-weight: 800;
+  color: var(--primary);
+  margin-right: 6px;
+}
+.paraphrase-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.paraphrase-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.para-chip {
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.rd-questions { display: flex; flex-direction: column; gap: 10px; }
+.rd-q-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 13.5px;
+}
+.rd-q-card.correct { border-color: var(--success); background: var(--success-soft); }
+.rd-q-card.wrong { border-color: var(--danger); background: var(--danger-soft); }
+.rd-q-text { font-weight: 600; margin-bottom: 8px; }
+.rd-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.rd-opt-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-alt);
+  cursor: pointer;
+  font-size: 13px;
+}
+.rd-mcq-opts { display: flex; flex-direction: column; gap: 6px; }
+.rd-explain { margin-top: 8px; font-size: 12.5px; color: var(--text-muted); padding-top: 6px; border-top: 1px dashed var(--border); }
+.rd-locate-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+/* Listening Simulation */
+.ls-player-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+  border-radius: 10px;
+}
+.ls-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.ls-grid.with-script { grid-template-columns: 1fr 1fr; }
+.ls-script-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface-alt);
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.ls-script-panel h4 { margin: 0 0 8px; font-size: 13.5px; }
+.ls-line {
+  padding: 7px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13.5px;
+  margin-bottom: 5px;
+  border: 1px solid transparent;
+}
+.ls-line:hover, .ls-line.speaking-now {
+  background: var(--primary-soft);
+  border-color: rgba(15, 118, 110, 0.3);
+}
+.ls-spk { font-weight: 800; color: var(--primary); margin-right: 6px; }
+
+/* Flashcards */
+.flashcard-stage { max-width: 640px; margin: 14px auto 4px; }
+.flashcard {
+  border: 2px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--surface-alt);
+  min-height: 230px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.flashcard:hover { border-color: var(--primary); }
+.fc-top-row { display: flex; justify-content: space-between; align-items: center; }
+.fc-word { font-size: 36px; font-weight: 800; text-align: center; color: var(--primary); margin: 14px 0 6px; }
+.fc-tap-hint { text-align: center; font-size: 13px; color: var(--text-soft); }
+.fc-back { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border-strong); display: flex; flex-direction: column; gap: 8px; }
+.fc-zh { font-size: 19px; font-weight: 800; text-align: center; }
+.fc-syn { font-size: 13.5px; background: var(--primary-soft); color: var(--primary); padding: 8px 10px; border-radius: 8px; }
+.fc-ex { font-size: 13.5px; color: var(--text-muted); font-style: italic; }
+.fc-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+/* Writing Model & Upgrades */
+.wr-model-card, .wr-upgrade-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--surface-alt);
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wr-model-para { padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.wr-model-en { font-size: 14px; line-height: 1.7; margin: 4px 0; }
+.wr-model-cn { font-size: 12.5px; color: var(--primary); }
+.wr-up-item { padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 13.5px; }
+.wr-up-bad { color: var(--danger); text-decoration: line-through; }
+.wr-up-good { color: var(--success); font-weight: 700; margin-top: 4px; }
+
+/* Speaking Model Answers */
+.sp1-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.sp1-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+.sp1-q { font-weight: 700; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sp1-a { color: var(--text-muted); font-size: 13px; background: var(--surface-alt); padding: 7px 9px; border-radius: 7px; margin-top: 5px; }
+.sp-model-box {
+  background: var(--surface);
+  border: 1px solid rgba(15, 118, 110, 0.3);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  margin-bottom: 12px;
+}
+
 /* Gamification Pills, 2-Min Starter, Focus Mode, Reward Shop & Modal */
 .pill-level { background: var(--primary-soft); color: var(--primary); cursor: pointer; }
 .pill-coin { background: #fef3c7; color: #b45309; cursor: pointer; }
@@ -766,7 +964,8 @@ select:focus, input:focus, textarea:focus {
 
 @media (max-width: 960px) {
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-  .today-grid, .speaking-grid, .scores-grid, .settings-grid, .rubric-grid, .rewards-top-grid { grid-template-columns: 1fr; }
+  .today-grid, .speaking-grid, .scores-grid, .settings-grid, .rubric-grid, .rewards-top-grid, .reading-split, .ls-grid.with-script { grid-template-columns: 1fr; }
+  .reading-left, .reading-right, .ls-script-panel { max-height: none; }
   /* Prevent iPad/iOS Safari zoom when focusing inputs */
   select, input[type="text"], input[type="number"], input[type="date"], textarea { font-size: 16px; }
 }

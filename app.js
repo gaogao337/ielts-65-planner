@@ -5,8 +5,18 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.6.1';
+  const APP_VERSION = '2.6.2';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.6.2',
+      date: '2026-12-24',
+      tag: '优化',
+      items: [
+        '🎙️ 修复 AI 语境对话「开口说英语」无法取消/卡死问题：支持秒级取消 + 12 秒防卡死超时',
+        '🔇 新增 AI 对话「停止朗读」与口语示范稿点击切换停止；切换标签页自动静音与停麦',
+        '⚡ 联网 AI 请求新增 20 秒超时与随时取消按钮；按 Esc 可一键关闭任意弹窗'
+      ]
+    },
     {
       version: '2.6.1',
       date: '2026-12-24',
@@ -225,6 +235,16 @@
   let state = loadState();
   let roadmapPhaseFilter = 'all';
   let camBookFilter = 'all';
+  let aiChatApi = null;
+  let stopListeningExternal = null;
+  let stopSpeakingExternal = null;
+
+  function stopAllActiveMedia() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (aiChatApi && aiChatApi.stopAll) aiChatApi.stopAll();
+    if (stopListeningExternal) stopListeningExternal();
+    if (stopSpeakingExternal) stopSpeakingExternal();
+  }
 
   function saveState() {
     try {
@@ -451,6 +471,7 @@
   }
 
   function switchTab(tabId) {
+    stopAllActiveMedia();
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       const match = btn.dataset.tab === tabId;
       btn.classList.toggle('active', match);
@@ -818,6 +839,21 @@
       if (inp) inp.focus();
     });
 
+    document.getElementById('microWordList').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const inp = e.target.closest('.dic-input');
+      if (!inp) return;
+      e.preventDefault();
+      const idx = Number(inp.dataset.microIdx);
+      if (idx + 1 < microWords.length) {
+        const nextInp = document.querySelector(`.dic-input[data-micro-idx="${idx + 1}"]`);
+        if (nextInp) nextInp.focus();
+        speakText(microWords[idx + 1].word, 'en-GB', 0.9);
+      } else {
+        document.getElementById('microSubmitBtn').click();
+      }
+    });
+
     document.getElementById('microSubmitBtn').addEventListener('click', () => {
       let ok = 0;
       microWords.forEach((w, i) => {
@@ -1036,6 +1072,7 @@
 
   // ---------- All-in-One In-App Study Studio ----------
   function openPracticeModule(drillName, idx) {
+    stopAllActiveMedia();
     switchTab('practice');
     document.querySelectorAll('.drill-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.drill === drillName));
     document.querySelectorAll('.drill-pane').forEach((p) => p.classList.toggle('active', p.id === `drill-${drillName}`));
@@ -1220,8 +1257,10 @@
       playQueueActive = false;
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       document.querySelectorAll('.ls-line').forEach((el) => el.classList.remove('speaking-now'));
-      document.getElementById('lsNowPlaying').textContent = '已停止 · 可点击重新播放或点击原文单句精听';
+      const np = document.getElementById('lsNowPlaying');
+      if (np) np.textContent = '已停止 · 可点击重新播放或点击原文单句精听';
     }
+    stopListeningExternal = stopListeningAudio;
 
     function speakLine(unit, idx, continueChain) {
       if (!('speechSynthesis' in window)) {
@@ -1635,12 +1674,34 @@
     sp2Sel.addEventListener('change', renderSp2);
     renderSp2();
 
+    let spModelReading = false;
     document.getElementById('sp2ToggleModelBtn').addEventListener('click', () => {
       document.getElementById('sp2ModelBox').classList.toggle('hidden');
     });
     document.getElementById('sp2PlayModelBtn').addEventListener('click', () => {
+      const btn = document.getElementById('sp2PlayModelBtn');
+      if (spModelReading) {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        spModelReading = false;
+        btn.textContent = '🔊 朗读示范稿跟读';
+        return;
+      }
       const c = LESSONS.SPEAKING_2026.part2[Number(sp2Sel.value)];
-      speakText(c.modelAnswer, 'en-GB', 0.94);
+      if (!('speechSynthesis' in window)) {
+        showToast('当前浏览器不支持朗读');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(c.modelAnswer);
+      u.lang = 'en-GB';
+      u.rate = 0.94;
+      spModelReading = true;
+      btn.textContent = '⏹ 停止朗读';
+      u.onend = u.onerror = () => {
+        spModelReading = false;
+        btn.textContent = '🔊 朗读示范稿跟读';
+      };
+      window.speechSynthesis.speak(u);
     });
 
     let spTimer = null;
@@ -1653,8 +1714,15 @@
       if (spTimer) { clearInterval(spTimer); spTimer = null; }
       if (mediaRec && mediaRec.state === 'recording') mediaRec.stop();
       if (mediaStream) { mediaStream.getTracks().forEach((tr) => tr.stop()); mediaStream = null; }
+      if (spModelReading) {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        spModelReading = false;
+        const pBtn = document.getElementById('sp2PlayModelBtn');
+        if (pBtn) pBtn.textContent = '🔊 朗读示范稿跟读';
+      }
       document.getElementById('sp2StageLabel').textContent = '待开始';
     }
+    stopSpeakingExternal = stopSpeakingAll;
 
     async function startSpeakRecordingIfChecked() {
       if (!document.getElementById('sp2EnableRec').checked) return;
@@ -2536,7 +2604,7 @@
     setupMicroStarter();
     initPracticeStudio();
     if (window.IELTS_AI_CHAT) {
-      window.IELTS_AI_CHAT.init({
+      aiChatApi = window.IELTS_AI_CHAT.init({
         speakText,
         showToast,
         onReward: (xp, coins, msg) => {
@@ -2547,6 +2615,14 @@
         }
       });
     }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ['microModal', 'changelogModal', 'updatePromptModal'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+      }
+    });
     renderActiveDay();
     renderCambridgeTab();
     renderScoresTab();

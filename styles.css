@@ -739,6 +739,17 @@ select:focus, input:focus, textarea:focus {
 .cf-pre { white-space: pre-line; margin-top: 2px; color: var(--text); }
 .cf-accent { color: var(--accent); font-weight: 600; }
 .cf-up { color: var(--primary); padding-top: 4px; border-top: 1px dashed rgba(15, 118, 110, 0.25); }
+.ai-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
 .ai-quick-replies {
   display: flex;
   align-items: center;

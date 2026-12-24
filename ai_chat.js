@@ -301,9 +301,10 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 }`;
   }
 
-  async function callOnlineLLM(cfg, messages, systemPrompt) {
+  async function callOnlineLLM(cfg, messages, systemPrompt, signal) {
     const resp = await fetch(cfg.url, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${cfg.apiKey}`
@@ -365,9 +366,43 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     let userTurnsTotal = 0;
     let recognition = null;
     let isListeningMic = false;
+    let micTimeout = null;
+    let activeAbortCtrl = null;
 
     const $ = (id) => document.getElementById(id);
-    if (!$('aiChatMessages')) return;
+    if (!$('aiChatMessages')) return { stopAll: () => {} };
+
+    function stopMic(showMsg) {
+      if (micTimeout) { clearTimeout(micTimeout); micTimeout = null; }
+      const wasListening = isListeningMic;
+      isListeningMic = false;
+      const btn = $('aiMicBtn');
+      if (btn) {
+        btn.textContent = '🎙️ 开口说英语';
+        btn.classList.remove('btn-danger');
+      }
+      const strip = $('aiMicStatusStrip');
+      if (strip) strip.classList.add('hidden');
+      if (recognition) {
+        const ref = recognition;
+        recognition = null;
+        try { ref.onresult = null; ref.onerror = null; ref.onend = null; ref.abort(); } catch (_) {}
+      }
+      if (wasListening && showMsg) helpers.showToast(showMsg);
+    }
+
+    function stopAll() {
+      stopMic(false);
+      if (activeAbortCtrl) {
+        try { activeAbortCtrl.abort(); } catch (_) {}
+        activeAbortCtrl = null;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const hint = $('aiTypingHint');
+      if (hint) hint.classList.add('hidden');
+      const sendBtn = $('aiSendBtn');
+      if (sendBtn) sendBtn.disabled = false;
+    }
 
     function getLangCode() {
       return cfg.accent === 'uk' ? 'en-GB' : 'en-US';
@@ -448,6 +483,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     }
 
     function startNewConversation(shouldSpeak) {
+      stopAll();
       history = [];
       turnIndex = 0;
       const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
@@ -496,6 +532,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     }
 
     async function handleSend() {
+      stopMic(false);
       const inp = $('aiChatInput');
       const text = inp.value.trim();
       if (!text) return;
@@ -507,6 +544,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
       const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
       let aiResult = null;
+      let userCancelled = false;
       let speaker = cfg.mode === 'scenario'
         ? (cfg.accent === 'uk' ? sc.roleUk : sc.roleUs)
         : cfg.mode === 'exam'
@@ -515,12 +553,16 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
       if (cfg.engine === 'online' && cfg.apiKey && cfg.url && cfg.model) {
         $('aiTypingHint').classList.remove('hidden');
+        activeAbortCtrl = new AbortController();
+        const reqTimer = setTimeout(() => {
+          if (activeAbortCtrl) activeAbortCtrl.abort();
+        }, 20000);
         try {
           const apiMsgs = history.slice(-8).map((m) => ({
             role: m.role === 'user' ? 'user' : 'assistant',
             content: m.text
           }));
-          const res = await callOnlineLLM(cfg, apiMsgs, buildSystemPrompt(cfg.accent, cfg.mode, sc));
+          const res = await callOnlineLLM(cfg, apiMsgs, buildSystemPrompt(cfg.accent, cfg.mode, sc), activeAbortCtrl.signal);
           aiResult = {
             reply: res.reply,
             meta: {
@@ -530,8 +572,15 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
             }
           };
         } catch (err) {
-          helpers.showToast(`联网请求失败 (${err.message})，已自动切离线引擎继续对话`);
+          if (err && err.name === 'AbortError') {
+            userCancelled = true;
+            helpers.showToast('已取消联网请求，已切离线引擎为你即时纠错');
+          } else {
+            helpers.showToast(`联网请求失败 (${err.message})，已自动切离线引擎继续对话`);
+          }
         } finally {
+          clearTimeout(reqTimer);
+          activeAbortCtrl = null;
           $('aiTypingHint').classList.add('hidden');
         }
       }
@@ -632,6 +681,14 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     });
 
     $('aiRestartBtn').addEventListener('click', () => startNewConversation(true));
+    $('aiStopSpeakBtn').addEventListener('click', () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      helpers.showToast('已停止语音朗读');
+    });
+    $('aiCancelReqBtn').addEventListener('click', () => {
+      if (activeAbortCtrl) activeAbortCtrl.abort();
+    });
+    $('aiCancelMicBtn').addEventListener('click', () => stopMic('已取消语音输入'));
 
     $('aiSendBtn').addEventListener('click', handleSend);
     $('aiChatInput').addEventListener('keydown', (e) => {
@@ -666,43 +723,62 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       }
     });
 
-    // Browser Native Voice Input (STT)
+    // Browser Native Voice Input (STT) with instant cancel + 12s anti-hang timeout
     $('aiMicBtn').addEventListener('click', () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
         helpers.showToast('当前浏览器不支持网页语音转文字，可直接用手机输入法语音键或打字输入');
         return;
       }
-      if (isListeningMic && recognition) {
-        recognition.stop();
+      if (isListeningMic) {
+        stopMic('已取消语音输入');
         return;
       }
-      recognition = new SR();
-      recognition.lang = getLangCode();
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-      isListeningMic = true;
-      $('aiMicBtn').textContent = '⏹ 正在聆听...';
-      $('aiMicBtn').classList.add('btn-danger');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      try {
+        const rec = new SR();
+        recognition = rec;
+        rec.lang = getLangCode();
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        isListeningMic = true;
+        $('aiMicBtn').textContent = '⏹ 取消语音';
+        $('aiMicBtn').classList.add('btn-danger');
+        $('aiMicStatusStrip').classList.remove('hidden');
 
-      recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        const inp = $('aiChatInput');
-        inp.value = inp.value ? `${inp.value} ${transcript}` : transcript;
-        inp.focus();
-      };
-      recognition.onerror = () => {
-        helpers.showToast('未识别到语音，请靠近麦克风或改用打字');
-      };
-      recognition.onend = () => {
-        isListeningMic = false;
-        $('aiMicBtn').textContent = '🎙️ 开口说英语';
-        $('aiMicBtn').classList.remove('btn-danger');
-      };
-      recognition.start();
+        // Safety guard: Android Chrome in China may hang waiting for Google Speech servers
+        micTimeout = setTimeout(() => {
+          stopMic('语音识别超时（部分安卓机需用手机键盘自带语音键或直接打字）');
+        }, 12000);
+
+        rec.onresult = (event) => {
+          const transcript = event.results && event.results[0] && event.results[0][0]
+            ? event.results[0][0].transcript
+            : '';
+          stopMic(false);
+          if (transcript) {
+            const inp = $('aiChatInput');
+            inp.value = inp.value ? `${inp.value} ${transcript}` : transcript;
+            inp.focus();
+          }
+        };
+        rec.onerror = (ev) => {
+          const reason = ev && ev.error === 'not-allowed'
+            ? '未授权麦克风权限，请在浏览器设置中允许麦克风或直接打字'
+            : '语音识别未成功（国内部分浏览器限制网页语音接口，推荐用手机输入法语音键）';
+          stopMic(reason);
+        };
+        rec.onend = () => {
+          if (isListeningMic) stopMic(false);
+        };
+        rec.start();
+      } catch (_) {
+        stopMic('无法启动语音识别，请改用打字或手机输入法语音键');
+      }
     });
 
     startNewConversation(false);
+    return { stopAll };
   }
 
   return { init };

@@ -1,13 +1,13 @@
-// Cache-First Service Worker v8 (with versioned asset URLs & cache-busting install)
-const CACHE_NAME = 'ielts-65-planner-v8';
+// Cache-First Service Worker v9 (with versioned asset URLs & cache-busting install)
+const CACHE_NAME = 'ielts-65-planner-v9';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.6.1',
-  './data.js?v=2.6.1',
-  './lessons.js?v=2.6.1',
-  './ai_chat.js?v=2.6.1',
-  './app.js?v=2.6.1',
+  './styles.css?v=2.6.2',
+  './data.js?v=2.6.2',
+  './lessons.js?v=2.6.2',
+  './ai_chat.js?v=2.6.2',
+  './app.js?v=2.6.2',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -47,7 +47,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always check version.json live from network
   if (url.pathname.endsWith('version.json')) {
     event.respondWith(
       fetch(event.request, { cache: 'no-store' }).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } }))
@@ -55,7 +54,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // If URL has explicit ?upd= bust param, bypass cache to load fresh HTML
   if (url.searchParams.has('upd')) {
     event.respondWith(
       fetch(new Request(event.request.url, { cache: 'reload' })).catch(() => caches.match('./index.html'))

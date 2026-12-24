@@ -5,43 +5,16 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.7.1';
+  const APP_VERSION = '2.8.0';
   const FALLBACK_CHANGELOG = [
     {
-      version: '2.7.1',
-      date: '2026-12-24',
-      tag: '最新',
-      items: [
-        '🫛 新增「一键带当前场景跳豆包语音练」按钮：自动复制英/美考官或场景指令并直接跳转豆包，零配置免权限实时语音练口语！',
-        '🔗 配置面板新增直达跳转按钮（一键跳硅基流动 / 智谱领免费 Key），不用看长文字自己找网址'
-      ]
-    },
-    {
-      version: '2.7.0',
+      version: '2.8.0',
       date: '2026-12-24',
       tag: '重磅',
       items: [
-        '🎙️ 彻底摆脱谷歌依赖！新增「免谷歌 App 内一键录音转文字」：小米/华为/OPPO/vivo/iPad 点按钮直接录音说话',
-        '🚀 内置纯前端 16kHz WAV 音频转码 + 硅基流动免费 SenseVoiceSmall / 智谱 glm-asr-2512 国内直连预设',
-        '✨ 一把免费 API Key 同时搞定「1 秒语音转英文自动发送」+「联网真 AI 语境对话与纠错」'
-      ]
-    },
-    {
-      version: '2.6.4',
-      date: '2026-12-24',
-      tag: '优化',
-      items: [
-        '🧭 新增「分品牌 3 步语音权限向导弹窗」：支持小米/红米、华为/荣耀、OPPO/vivo、苹果 iPhone/iPad、电脑逐步引导',
-        '🔬 实时硬件与引擎双项诊断：自动区分“没开权限”还是“国内手机缺谷歌语音服务”，避免白折腾设置'
-      ]
-    },
-    {
-      version: '2.6.3',
-      date: '2026-12-24',
-      tag: '优化',
-      items: [
-        '🎙️ 点「开口说英语」先主动拉起系统一键授权弹窗；无权限时弹出引导弹窗',
-        '⌨️ 新增「一键改用手机键盘语音」平替入口，免折腾浏览器权限直接说英文'
+        '📞 新增多邻国风格「站内 AI 语音电话」：全屏沉浸式纯语音通话界面，动态呼吸头像 + 实时声波动画 + 开关字幕',
+        '🎙️ 支持自然对话循环：AI 说完自动听你说，随时可打断、重听、看卡壳提示，挂断后生成通话复盘与语法纠错',
+        '✨ 兼容免谷歌国内语音识别（可选填入硅基流动/智谱 Key）与手机输入法语音键无缝兜底，全程留在 App 内完成通话'
       ]
     },
     {
@@ -2654,7 +2627,11 @@
     }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['microModal', 'changelogModal', 'updatePromptModal', 'micHelpModal'].forEach((id) => {
+        const callOv = document.getElementById('callOverlay');
+        if (callOv && !callOv.classList.contains('hidden')) {
+          if (aiChatApi && aiChatApi.stopAll) aiChatApi.stopAll();
+        }
+        ['microModal', 'changelogModal', 'updatePromptModal'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });

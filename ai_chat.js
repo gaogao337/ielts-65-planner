@@ -9,47 +9,166 @@ window.IELTS_AI_CHAT = (function () {
 
   const API_PRESETS = {
     siliconflow: {
-      name: '硅基流动 SiliconFlow（免费语音 + 免费对话 · 国内直连推荐）',
+      name: '硅基流动（免费语音识别 + Qwen2.5-7B）',
       url: 'https://api.siliconflow.cn/v1/chat/completions',
       model: 'Qwen/Qwen2.5-7B-Instruct',
       asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
       asrModel: 'FunAudioLLM/SenseVoiceSmall'
     },
     zhipu: {
-      name: '智谱 BigModel（语音 glm-asr-2512 + 免费 glm-4-flash）',
+      name: '智谱 GLM (glm-4-flash + 语音识别)',
       url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
       model: 'glm-4-flash',
       asrUrl: 'https://open.bigmodel.cn/api/paas/v4/audio/transcriptions',
       asrModel: 'glm-asr-2512'
     },
     deepseek: {
-      name: 'DeepSeek（对话 deepseek-chat · 语音需配硅基/智谱）',
+      name: 'DeepSeek (deepseek-chat)',
       url: 'https://api.deepseek.com/v1/chat/completions',
-      model: 'deepseek-chat',
-      asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
-      asrModel: 'FunAudioLLM/SenseVoiceSmall'
+      model: 'deepseek-chat'
     },
     qwen: {
       name: '通义千问 (qwen-plus)',
       url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-      model: 'qwen-plus',
-      asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
-      asrModel: 'FunAudioLLM/SenseVoiceSmall'
+      model: 'qwen-plus'
     },
     openai: {
-      name: 'OpenAI (gpt-4o-mini + whisper-1)',
+      name: 'OpenAI (gpt-4o-mini)',
       url: 'https://api.openai.com/v1/chat/completions',
-      model: 'gpt-4o-mini',
-      asrUrl: 'https://api.openai.com/v1/audio/transcriptions',
-      asrModel: 'whisper-1'
+      model: 'gpt-4o-mini'
     },
     custom: {
       name: '自定义 OpenAI 兼容接口',
       url: '',
-      model: '',
-      asrUrl: '',
-      asrModel: ''
+      model: ''
     }
+  };
+
+  // Pure-JS 16kHz Mono PCM WAV encoder + Domestic Cloud ASR (Zero Google dependency)
+  function encodeWav16k(float32Samples, sampleRate) {
+    const targetRate = 16000;
+    let samples = float32Samples;
+    if (sampleRate !== targetRate) {
+      const ratio = sampleRate / targetRate;
+      const newLen = Math.max(1, Math.round(float32Samples.length / ratio));
+      samples = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        samples[i] = float32Samples[Math.min(float32Samples.length - 1, Math.round(i * ratio))];
+      }
+    }
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async function blobToWav16k(blob) {
+    const arrayBuf = await blob.arrayBuffer();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    try {
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      const ch0 = decoded.getChannelData(0);
+      return encodeWav16k(ch0, decoded.sampleRate);
+    } finally {
+      try { await ctx.close(); } catch (_) {}
+    }
+  }
+
+  function getDomesticAsrConfig(cfg) {
+    if (!cfg || !cfg.apiKey) return null;
+    const url = (cfg.url || '').toLowerCase();
+    if (cfg.preset === 'siliconflow' || url.includes('siliconflow.cn')) {
+      return {
+        provider: 'siliconflow',
+        url: API_PRESETS.siliconflow.asrUrl,
+        model: API_PRESETS.siliconflow.asrModel,
+        apiKey: cfg.apiKey
+      };
+    }
+    if (cfg.preset === 'zhipu' || url.includes('bigmodel.cn')) {
+      return {
+        provider: 'zhipu',
+        url: API_PRESETS.zhipu.asrUrl,
+        model: API_PRESETS.zhipu.asrModel,
+        apiKey: cfg.apiKey
+      };
+    }
+    return null;
+  }
+
+  async function transcribeWithDomesticAsr(asrCfg, audioBlob, signal) {
+    let uploadBlob = audioBlob;
+    let fileName = 'speech.wav';
+    try {
+      uploadBlob = await blobToWav16k(audioBlob);
+    } catch (_) {
+      fileName = 'speech.webm';
+    }
+    const fd = new FormData();
+    fd.append('file', uploadBlob, fileName);
+    fd.append('model', asrCfg.model);
+    if (asrCfg.provider === 'zhipu') fd.append('stream', 'false');
+    const resp = await fetch(asrCfg.url, {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${asrCfg.apiKey}` },
+      body: fd
+    });
+    if (!resp.ok) throw new Error(`ASR HTTP ${resp.status}`);
+    const data = await resp.json();
+    return (data.text || '').trim();
+  }
+
+  // Context-aware rescue hints for the Duolingo-style Voice Call
+  const CALL_HINTS = {
+    'sc-rent': [
+      'A quiet study environment and a short commute to campus are my top priorities.',
+      'Could you tell me whether utility bills and high-speed Wi-Fi are included in the rent?'
+    ],
+    'sc-prof': [
+      'The baseline model works fine, but I am struggling with an imbalanced dataset right now.',
+      'That makes sense—I will compare a simpler tree baseline and report the F1 score by Friday.'
+    ],
+    'sc-customs': [
+      'I am here to pursue a master’s degree in Computer Science, and here is my offer letter.',
+      'I will be staying in university accommodation for the first semester.'
+    ],
+    'sc-cafe': [
+      'Honestly, the Algorithms lectures are quite challenging, especially the dynamic programming lab.',
+      'I usually hit the gym or catch up on sleep over the weekend—joining on Friday sounds brilliant!'
+    ],
+    'sc-interview': [
+      'I am a CS junior focusing on full-stack web apps and AI tools, and I recently built an IELTS study PWA.',
+      'When we hit a bottleneck, I profiled the latency first and worked with my teammate to simplify the design.'
+    ],
+    exam: [
+      'I am currently a junior majoring in Computer Science, and I really enjoy building practical software.',
+      'From my perspective, AI tools boost study efficiency as long as students still think critically on their own.'
+    ],
+    free: [
+      'My week has been pretty hectic with coding assignments and IELTS preparation, to be honest.',
+      'If I had a completely free weekend, I would probably explore a new neighbourhood and grab good coffee.'
+    ]
   };
 
   // 5 Rich Contextual Scenarios (with UK and US authentic phrasing!)
@@ -353,106 +472,23 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     throw new Error('Empty AI reply');
   }
 
-  // ---------- Pure-JS 16kHz Mono WAV Encoder & Domestic Cloud ASR ----------
-  async function convertBlobToWav(blob) {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return { blob, filename: 'speech.webm' };
-      const ctx = new AudioCtx();
-      const arrBuf = await blob.arrayBuffer();
-      const audioBuf = await ctx.decodeAudioData(arrBuf);
-      // Resample / downsample to 16kHz mono for fast upload & universal ASR compatibility
-      const targetRate = 16000;
-      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(audioBuf.duration * targetRate)), targetRate);
-      const src = offline.createBufferSource();
-      src.buffer = audioBuf;
-      src.connect(offline.destination);
-      src.start(0);
-      const rendered = await offline.startRendering();
-      const pcm = rendered.getChannelData(0);
-      const wavBuf = new ArrayBuffer(44 + pcm.length * 2);
-      const view = new DataView(wavBuf);
-      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
-      writeStr(0, 'RIFF');
-      view.setUint32(4, 36 + pcm.length * 2, true);
-      writeStr(8, 'WAVE');
-      writeStr(12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
-      view.setUint32(24, targetRate, true);
-      view.setUint32(28, targetRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeStr(36, 'data');
-      view.setUint32(40, pcm.length * 2, true);
-      let offset = 44;
-      for (let i = 0; i < pcm.length; i++) {
-        const s = Math.max(-1, Math.min(1, pcm[i]));
-        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-        offset += 2;
-      }
-      ctx.close().catch(() => {});
-      return { blob: new Blob([wavBuf], { type: 'audio/wav' }), filename: 'speech.wav' };
-    } catch (_) {
-      const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm';
-      return { blob, filename: `speech.${ext}` };
-    }
-  }
-
-  async function callCloudASR(cfg, audioBlob, signal) {
-    const converted = await convertBlobToWav(audioBlob);
-    const fd = new FormData();
-    fd.append('file', converted.blob, converted.filename);
-    fd.append('model', cfg.asrModel || 'FunAudioLLM/SenseVoiceSmall');
-    if ((cfg.asrUrl || '').includes('bigmodel.cn')) {
-      fd.append('stream', 'false');
-    }
-    const resp = await fetch(cfg.asrUrl, {
-      method: 'POST',
-      signal,
-      headers: { Authorization: `Bearer ${cfg.apiKey}` },
-      body: fd
-    });
-    if (!resp.ok) {
-      let detail = `HTTP ${resp.status}`;
-      try {
-        const j = await resp.json();
-        if (j && j.error && j.error.message) detail = j.error.message;
-        else if (j && j.message) detail = j.message;
-      } catch (_) {}
-      throw new Error(detail);
-    }
-    const data = await resp.json();
-    const text = (data && (data.text || (data.data && data.data.text))) || '';
-    return String(text).trim();
-  }
-
   // ---------- Controller & UI Binding ----------
   function loadConfig() {
-    const defaults = {
-      engine: 'offline',
-      voiceMode: 'asr', // 'asr' (MediaRecorder + domestic ASR, zero Google!) | 'browser'
-      autoSendVoice: true,
-      preset: 'siliconflow',
-      url: API_PRESETS.siliconflow.url,
-      model: API_PRESETS.siliconflow.model,
-      asrUrl: API_PRESETS.siliconflow.asrUrl,
-      asrModel: API_PRESETS.siliconflow.asrModel,
+    try {
+      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      engine: 'offline', // 'offline' | 'online'
+      preset: 'zhipu',
+      url: API_PRESETS.zhipu.url,
+      model: API_PRESETS.zhipu.model,
       apiKey: '',
-      accent: 'uk',
-      mode: 'scenario',
+      accent: 'uk', // 'uk' | 'us'
+      mode: 'scenario', // 'scenario' | 'exam' | 'free'
       scenarioId: SCENARIOS[0].id,
       autoSpeak: true
     };
-    try {
-      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return { ...defaults, ...parsed };
-      }
-    } catch (_) {}
-    return defaults;
   }
 
   function saveConfig(cfg) {
@@ -468,39 +504,10 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     let isListeningMic = false;
     let micTimeout = null;
     let activeAbortCtrl = null;
-    let configDrawerOpen = false;
-
-    // MediaRecorder state (works on 100% of Chinese Android phones + iPad, zero Google!)
-    let isRecordingAsr = false;
-    let asrRecorder = null;
-    let asrStream = null;
-    let asrChunks = [];
-    let asrTimer = null;
-    let asrSec = 0;
-    let asrCancelFlag = false;
+    let callActive = false;
 
     const $ = (id) => document.getElementById(id);
     if (!$('aiChatMessages')) return { stopAll: () => {} };
-
-    function stopAsrRecording(discard) {
-      if (asrTimer) { clearInterval(asrTimer); asrTimer = null; }
-      asrCancelFlag = Boolean(discard);
-      isRecordingAsr = false;
-      const recBar = $('aiRecBar');
-      if (recBar) recBar.classList.add('hidden');
-      const btn = $('aiMicBtn');
-      if (btn && !isListeningMic) {
-        btn.textContent = '🎙️ 开口说英语';
-        btn.classList.remove('btn-danger');
-      }
-      if (asrRecorder && asrRecorder.state === 'recording') {
-        try { asrRecorder.stop(); } catch (_) {}
-      }
-      if (asrStream) {
-        asrStream.getTracks().forEach((tr) => tr.stop());
-        asrStream = null;
-      }
-    }
 
     function stopMic(showMsg) {
       if (micTimeout) { clearTimeout(micTimeout); micTimeout = null; }
@@ -523,7 +530,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
     function stopAll() {
       stopMic(false);
-      stopAsrRecording(true);
+      if (callActive) endVoiceCall(true);
       if (activeAbortCtrl) {
         try { activeAbortCtrl.abort(); } catch (_) {}
         activeAbortCtrl = null;
@@ -550,31 +557,26 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
     function renderConfigUI() {
       $('aiEngineSelect').value = cfg.engine;
-      $('aiVoiceModeSelect').value = cfg.voiceMode || 'asr';
       $('aiAccentUkBtn').classList.toggle('active', cfg.accent === 'uk');
       $('aiAccentUsBtn').classList.toggle('active', cfg.accent === 'us');
       document.querySelectorAll('[data-ai-mode]').forEach((b) => {
         b.classList.toggle('active', b.dataset.aiMode === cfg.mode);
       });
       $('aiScenarioWrap').classList.toggle('hidden', cfg.mode !== 'scenario');
-      $('aiOnlineConfigBox').classList.toggle('hidden', !(configDrawerOpen || (cfg.engine === 'online' && !cfg.apiKey)));
-      $('aiPresetSelect').value = cfg.preset || 'siliconflow';
+      $('aiOnlineConfigBox').classList.toggle('hidden', cfg.engine !== 'online');
+      $('aiPresetSelect').value = cfg.preset || 'zhipu';
       $('aiApiUrl').value = cfg.url || '';
       $('aiApiModel').value = cfg.model || '';
-      $('aiAsrUrl').value = cfg.asrUrl || '';
-      $('aiAsrModel').value = cfg.asrModel || '';
       $('aiApiKey').value = cfg.apiKey || '';
       $('aiAutoSpeakChk').checked = Boolean(cfg.autoSpeak);
-      $('aiAutoSendVoiceChk').checked = cfg.autoSendVoice !== false;
 
       const badge = $('aiStatusBadge');
-      const accentTxt = cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式';
       if (cfg.engine === 'online' && cfg.apiKey) {
-        badge.textContent = `🌐 联网真 AI + 免谷歌语音 · ${accentTxt}`;
-      } else if (cfg.apiKey) {
-        badge.textContent = `🎙️ 免谷歌语音已就绪 + 离线纠错 · ${accentTxt}`;
+        badge.textContent = `🌐 联网真 AI (${cfg.model || '已配置'}) · ${cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式'}`;
+      } else if (cfg.engine === 'online') {
+        badge.textContent = `⚠️ 联网模式未填 Key（将自动回退离线引擎）`;
       } else {
-        badge.textContent = `⚡ 离线智能引擎（0 费用）· ${accentTxt}`;
+        badge.textContent = `⚡ 离线智能引擎（0 费用免 Key）· ${cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式'}`;
       }
     }
 
@@ -667,20 +669,13 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       };
     }
 
-    async function handleSend() {
-      stopMic(false);
-      const inp = $('aiChatInput');
-      const text = inp.value.trim();
-      if (!text) return;
-      inp.value = '';
-      $('aiSendBtn').disabled = true;
-
+    async function processUserMessage(text, opts) {
+      const fromCall = Boolean(opts && opts.fromCall);
       history.push({ role: 'user', text });
       renderMessages();
 
       const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
       let aiResult = null;
-      let userCancelled = false;
       let speaker = cfg.mode === 'scenario'
         ? (cfg.accent === 'uk' ? sc.roleUk : sc.roleUs)
         : cfg.mode === 'exam'
@@ -688,8 +683,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
           : (cfg.accent === 'uk' ? 'British Partner' : 'American Partner');
 
       if (cfg.engine === 'online' && cfg.apiKey && cfg.url && cfg.model) {
-        $('aiBusyText').textContent = '🤖 AI 正在结合语境思考并批改你的句子...';
-        $('aiTypingHint').classList.remove('hidden');
+        if (!fromCall) $('aiTypingHint').classList.remove('hidden');
         activeAbortCtrl = new AbortController();
         const reqTimer = setTimeout(() => {
           if (activeAbortCtrl) activeAbortCtrl.abort();
@@ -709,16 +703,17 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
             }
           };
         } catch (err) {
-          if (err && err.name === 'AbortError') {
-            userCancelled = true;
-            helpers.showToast('已取消联网请求，已切离线引擎为你即时纠错');
-          } else {
-            helpers.showToast(`联网请求失败 (${err.message})，已自动切离线引擎继续对话`);
+          if (!fromCall) {
+            if (err && err.name === 'AbortError') {
+              helpers.showToast('已取消联网请求，已切离线引擎为你即时纠错');
+            } else {
+              helpers.showToast(`联网请求失败 (${err.message})，已自动切离线引擎继续对话`);
+            }
           }
         } finally {
           clearTimeout(reqTimer);
           activeAbortCtrl = null;
-          $('aiTypingHint').classList.add('hidden');
+          if (!fromCall) $('aiTypingHint').classList.add('hidden');
         }
       }
 
@@ -740,13 +735,725 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       userTurnsTotal++;
       history.push({ role: 'assistant', speaker, text: aiResult.reply, meta: aiResult.meta });
       renderMessages();
-      if (cfg.autoSpeak) speakAi(aiResult.reply);
+
+      if (!fromCall && cfg.autoSpeak) speakAi(aiResult.reply);
 
       if (userTurnsTotal % 3 === 0 && helpers.onReward) {
         helpers.onReward(20, 20, '🤖 完成 3 轮 AI 语境口语对话');
       }
+      return { speaker, reply: aiResult.reply, meta: aiResult.meta };
+    }
+
+    async function handleSend() {
+      stopMic(false);
+      const inp = $('aiChatInput');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      $('aiSendBtn').disabled = true;
+      await processUserMessage(text, { fromCall: false });
       $('aiSendBtn').disabled = false;
       inp.focus();
+    }
+
+    // ==================== DUOLINGO-STYLE IN-APP AI VOICE CALL ====================
+    let callState = 'idle'; // 'idle' | 'ringing' | 'speaking' | 'listening' | 'thinking' | 'summary'
+    let callSeconds = 0;
+    let callTimerId = null;
+    let callTurns = 0;
+    let callCaptionsOn = true;
+    let callLastAiText = '';
+    let callLastReplayAt = 0;
+    let callSpeakGuardId = null;
+    let callRec = null; // SpeechRecognition instance during call
+    let callMicTimeoutId = null;
+    let callMediaStream = null;
+    let callRecorder = null;
+    let callAudioChunks = [];
+    let callAudioCtx = null;
+    let callAnalyser = null;
+    let callRafId = null;
+    let callVadHeardSpeech = false;
+    let callVadSilentSince = 0;
+    let callAsrAbort = null;
+    let callFallbackMode = false;
+
+    function playCallTone(kind) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        if (kind === 'connect') {
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          osc.start(now);
+          osc.stop(now + 0.37);
+        } else if (kind === 'listen') {
+          osc.frequency.setValueAtTime(587.33, now);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else {
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(329.63, now + 0.12);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        }
+        setTimeout(() => { try { ctx.close(); } catch (_) {} }, 500);
+      } catch (_) {}
+    }
+
+    function formatCallTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function setCallState(nextState, statusText) {
+      callState = nextState;
+      const stage = $('callOrbStage');
+      if (stage) {
+        stage.classList.remove('state-ringing', 'state-speaking', 'state-listening', 'state-thinking', 'state-summary');
+        if (nextState !== 'idle') stage.classList.add(`state-${nextState}`);
+      }
+      if (statusText && $('callStatusPill')) {
+        $('callStatusPill').textContent = statusText;
+      }
+      const micBtn = $('callMicBtn');
+      const micIco = $('callMicIco');
+      const micLbl = $('callMicLabel');
+      if (micBtn && micIco && micLbl) {
+        micBtn.classList.toggle('is-listening', nextState === 'listening');
+        if (nextState === 'listening') {
+          micIco.textContent = '⏹';
+          micLbl.textContent = '说完了';
+        } else if (nextState === 'speaking') {
+          micIco.textContent = '🎙️';
+          micLbl.textContent = '打断说话';
+        } else if (nextState === 'thinking') {
+          micIco.textContent = '✨';
+          micLbl.textContent = '思考中';
+        } else {
+          micIco.textContent = '🎙️';
+          micLbl.textContent = '点击说话';
+        }
+      }
+    }
+
+    function updateCallHeaderMeta() {
+      const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
+      const isUk = cfg.accent === 'uk';
+      if ($('callAvatarFace')) $('callAvatarFace').textContent = isUk ? '🇬🇧' : '🇺🇸';
+      if ($('callTutorName')) {
+        if (cfg.mode === 'exam') {
+          $('callTutorName').textContent = isUk ? 'Sarah · 英国雅思考官' : 'David · 美国雅思考官';
+        } else if (cfg.mode === 'scenario') {
+          $('callTutorName').textContent = isUk ? sc.roleUk.split('（')[0] : sc.roleUs.split('（')[0];
+        } else {
+          $('callTutorName').textContent = isUk ? 'Oliver · 伦敦语伴' : 'Alex · 纽约语伴';
+        }
+      }
+      if ($('callModeLabel')) {
+        const modeText = cfg.mode === 'scenario'
+          ? sc.title.replace(/^[^\s]+\s*/, '')
+          : (cfg.mode === 'exam' ? '雅思口语全真模考' : '英语自由畅聊');
+        $('callModeLabel').textContent = `${modeText} · ${isUk ? '🇬🇧 英式' : '🇺🇸 美式'}`;
+      }
+      if ($('callSetUkBtn')) $('callSetUkBtn').classList.toggle('active', isUk);
+      if ($('callSetUsBtn')) $('callSetUsBtn').classList.toggle('active', !isUk);
+      renderCallHints();
+    }
+
+    function renderCallHints() {
+      const box = $('callHintChips');
+      if (!box) return;
+      const key = cfg.mode === 'scenario' ? cfg.scenarioId : cfg.mode;
+      const list = CALL_HINTS[key] || CALL_HINTS.free;
+      box.innerHTML = list.map((txt) => `<button type="button" class="call-hint-chip" data-call-hint="${escapeHtml(txt)}">${escapeHtml(txt)}</button>`).join('');
+    }
+
+    function stopCallListening(abortRecorder) {
+      if (callMicTimeoutId) { clearTimeout(callMicTimeoutId); callMicTimeoutId = null; }
+      if (callRafId) { cancelAnimationFrame(callRafId); callRafId = null; }
+      const bars = $('callEqBars') ? $('callEqBars').querySelectorAll('i') : [];
+      bars.forEach((b) => { b.style.height = ''; });
+
+      if (callRec) {
+        const r = callRec;
+        callRec = null;
+        try { r.onresult = null; r.onerror = null; r.onend = null; r.abort(); } catch (_) {}
+      }
+      if (callRecorder) {
+        const rec = callRecorder;
+        callRecorder = null;
+        try {
+          if (abortRecorder) {
+            rec.ondataavailable = null;
+            rec.onstop = null;
+          }
+          if (rec.state !== 'inactive') rec.stop();
+        } catch (_) {}
+      }
+      if (callMediaStream) {
+        try { callMediaStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        callMediaStream = null;
+      }
+      if (callAudioCtx) {
+        try { callAudioCtx.close(); } catch (_) {}
+        callAudioCtx = null;
+        callAnalyser = null;
+      }
+      if (callAsrAbort) {
+        try { callAsrAbort.abort(); } catch (_) {}
+        callAsrAbort = null;
+      }
+    }
+
+    function stopCallSpeaking() {
+      if (callSpeakGuardId) { clearTimeout(callSpeakGuardId); callSpeakGuardId = null; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function speakCallText(text, rate, onDone) {
+      stopCallSpeaking();
+      callLastAiText = text;
+      if ($('callAiCaption')) $('callAiCaption').textContent = text;
+      setCallState('speaking', '🔊 对方正在说话…（点麦克风可随时打断）');
+
+      const finish = () => {
+        if (callSpeakGuardId) { clearTimeout(callSpeakGuardId); callSpeakGuardId = null; }
+        if (!callActive || callState !== 'speaking') return;
+        if (onDone) onDone();
+      };
+
+      if (!('speechSynthesis' in window)) {
+        callSpeakGuardId = setTimeout(finish, 1800);
+        return;
+      }
+
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = getLangCode();
+        u.rate = rate || 0.96;
+        const voices = window.speechSynthesis.getVoices();
+        if (voices && voices.length) {
+          const exact = voices.find((v) => v.lang && v.lang.toLowerCase() === u.lang.toLowerCase());
+          const prefix = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+          if (exact || prefix) u.voice = exact || prefix;
+        }
+        u.onend = finish;
+        u.onerror = finish;
+        window.speechSynthesis.speak(u);
+
+        // Safety timer in case Android/iOS WebView skips onend
+        const estMs = Math.min(28000, Math.max(3200, text.split(/\s+/).length * 480 + 2200));
+        callSpeakGuardId = setTimeout(finish, estMs);
+      } catch (_) {
+        callSpeakGuardId = setTimeout(finish, 1600);
+      }
+    }
+
+    function showInCallFallback(reasonMsg) {
+      callFallbackMode = true;
+      stopCallListening(true);
+      setCallState('idle', reasonMsg || '🎙️ 请用下方输入法语音键说英文，AI 将全程语音回复');
+      if ($('callFallbackNote')) {
+        $('callFallbackNote').textContent = reasonMsg || '当前浏览器限制谷歌语音接口：点输入框用手机自带输入法语音键说英文，AI 照样全程语音回复（或在右上角 ⚙️ 填免费国内 Key 直连麦克风）';
+      }
+      if ($('callFallbackBar')) $('callFallbackBar').classList.remove('hidden');
+      if ($('callFallbackInput')) {
+        setTimeout(() => { try { $('callFallbackInput').focus(); } catch (_) {} }, 120);
+      }
+    }
+
+    async function handleCallUserText(spokenText) {
+      const clean = (spokenText || '').trim();
+      if (!clean || !callActive) return;
+      stopCallListening(true);
+      stopCallSpeaking();
+      callTurns++;
+
+      if ($('callUserCaption')) {
+        $('callUserCaption').textContent = `你：${clean}`;
+        $('callUserCaption').classList.remove('hidden');
+      }
+      if ($('callTipCaption')) $('callTipCaption').classList.add('hidden');
+      if ($('callHintDrawer')) $('callHintDrawer').classList.add('hidden');
+      if ($('callHintBtn')) $('callHintBtn').classList.remove('active');
+
+      setCallState('thinking', '✨ 正在理解你的表达并组织回复...');
+
+      const res = await processUserMessage(clean, { fromCall: true });
+      if (!callActive) return;
+
+      // Show concise 1-line tip/upgrade right inside call caption
+      if ($('callTipCaption') && res.meta) {
+        const firstLine = (res.meta.correction || '').split('\n')[0].replace(/\*\*/g, '');
+        const tip = res.meta.upgrade
+          ? `✨ 7.0 升级：${res.meta.upgrade.replace(/（.*?）/g, '')}`
+          : firstLine;
+        if (tip) {
+          $('callTipCaption').textContent = tip;
+          $('callTipCaption').classList.remove('hidden');
+        }
+      }
+
+      speakCallText(res.reply, 0.96, () => {
+        if (!callActive) return;
+        if (callFallbackMode) {
+          setCallState('idle', '🎙️ 轮到你回复啦（可直接点麦克风或下方语音键）');
+        } else {
+          beginCallListening();
+        }
+      });
+    }
+
+    async function startCallDomesticMic(asrCfg) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showInCallFallback('当前浏览器不支持麦克风录音，可直接用下方输入法语音键说英文');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!callActive) { stream.getTracks().forEach((t) => t.stop()); return; }
+        callMediaStream = stream;
+        callAudioChunks = [];
+        callVadHeardSpeech = false;
+        callVadSilentSince = 0;
+
+        const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+        const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        callRecorder = rec;
+
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) callAudioChunks.push(ev.data);
+        };
+        rec.onstop = async () => {
+          const chunks = callAudioChunks.slice();
+          callAudioChunks = [];
+          stopCallListening(true);
+          if (!callActive || !chunks.length) return;
+          setCallState('thinking', '✨ 正在识别你的英语语音...');
+          try {
+            callAsrAbort = new AbortController();
+            const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+            const text = await transcribeWithDomesticAsr(asrCfg, blob, callAsrAbort.signal);
+            callAsrAbort = null;
+            if (!callActive) return;
+            if (text) {
+              handleCallUserText(text);
+            } else {
+              setCallState('idle', '没听清刚才那句，点一下麦克风再说一遍');
+            }
+          } catch (err) {
+            callAsrAbort = null;
+            if (!callActive) return;
+            showInCallFallback(`语音识别未成功（${err.message}），可直接用下方输入法语音键继续通话`);
+          }
+        };
+
+        // Live audio visualizer + simple silence detection (VAD)
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          callAudioCtx = new AudioCtx();
+          const src = callAudioCtx.createMediaStreamSource(stream);
+          callAnalyser = callAudioCtx.createAnalyser();
+          callAnalyser.fftSize = 256;
+          src.connect(callAnalyser);
+          const dataArr = new Uint8Array(callAnalyser.fftSize);
+          const bars = $('callEqBars') ? Array.from($('callEqBars').querySelectorAll('i')) : [];
+
+          const tick = () => {
+            if (!callActive || callState !== 'listening' || !callAnalyser) return;
+            callAnalyser.getByteTimeDomainData(dataArr);
+            let sum = 0;
+            for (let i = 0; i < dataArr.length; i++) {
+              const v = (dataArr[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / dataArr.length);
+            bars.forEach((b, idx) => {
+              const wave = Math.sin(Date.now() / 130 + idx * 0.9) * 0.3 + 0.7;
+              const h = Math.max(5, Math.min(20, Math.round(5 + rms * 130 * wave)));
+              b.style.height = `${h}px`;
+            });
+            const now = Date.now();
+            if (rms > 0.028) {
+              callVadHeardSpeech = true;
+              callVadSilentSince = 0;
+            } else if (callVadHeardSpeech) {
+              if (!callVadSilentSince) callVadSilentSince = now;
+              if (now - callVadSilentSince > 1700 && callRecorder && callRecorder.state === 'recording') {
+                callRecorder.stop();
+                return;
+              }
+            }
+            callRafId = requestAnimationFrame(tick);
+          };
+          callRafId = requestAnimationFrame(tick);
+        } catch (_) {}
+
+        rec.start(250);
+        playCallTone('listen');
+        setCallState('listening', '🎙️ 正在听你讲英语… 说完停顿自动发，或点「说完了」');
+        if ($('callUserCaption')) {
+          $('callUserCaption').textContent = '🎙️ 正在聆听你的回答...';
+          $('callUserCaption').classList.remove('hidden');
+        }
+        callMicTimeoutId = setTimeout(() => {
+          if (callRecorder && callRecorder.state === 'recording') callRecorder.stop();
+        }, 18000);
+      } catch (_) {
+        showInCallFallback('未能开启麦克风，可直接用下方输入法语音键说英文');
+      }
+    }
+
+    function beginCallListening() {
+      if (!callActive) return;
+      stopCallSpeaking();
+      stopCallListening(true);
+
+      const asrCfg = getDomesticAsrConfig(cfg);
+      if (asrCfg) {
+        startCallDomesticMic(asrCfg);
+        return;
+      }
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showInCallFallback('当前浏览器不支持网页直录，请直接用下方输入法语音键说话');
+        return;
+      }
+
+      try {
+        const rec = new SR();
+        callRec = rec;
+        rec.lang = getLangCode();
+        rec.interimResults = true;
+        rec.continuous = false;
+        rec.maxAlternatives = 1;
+
+        let finalTranscript = '';
+        let interimTranscript = '';
+
+        playCallTone('listen');
+        setCallState('listening', '🎙️ 轮到你说了… 说完自动发送（也可点「说完了」）');
+        if ($('callUserCaption')) {
+          $('callUserCaption').textContent = '🎙️ 正在听你讲英语...';
+          $('callUserCaption').classList.remove('hidden');
+        }
+
+        callMicTimeoutId = setTimeout(() => {
+          if (callState === 'listening') {
+            const heard = (finalTranscript || interimTranscript).trim();
+            if (heard) {
+              handleCallUserText(heard);
+            } else {
+              showInCallFallback('手机未连通内置语音服务：用下方输入法语音键说英文，AI 照样语音陪你聊');
+            }
+          }
+        }, 10000);
+
+        rec.onresult = (event) => {
+          interimTranscript = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const piece = event.results[i][0] ? event.results[i][0].transcript : '';
+            if (event.results[i].isFinal) finalTranscript += piece;
+            else interimTranscript += piece;
+          }
+          const live = (finalTranscript || interimTranscript).trim();
+          if (live && $('callUserCaption')) {
+            $('callUserCaption').textContent = `你：${live}`;
+            $('callUserCaption').classList.remove('hidden');
+          }
+          if (finalTranscript.trim()) {
+            const textToSend = finalTranscript.trim();
+            stopCallListening(true);
+            handleCallUserText(textToSend);
+          }
+        };
+
+        rec.onerror = (ev) => {
+          const code = ev && ev.error ? ev.error : '';
+          if (code === 'no-speech') {
+            stopCallListening(true);
+            setCallState('idle', '没听到声音，点一下麦克风开始说话');
+            return;
+          }
+          if (code === 'aborted') return;
+          showInCallFallback(
+            code === 'not-allowed'
+              ? '未获取麦克风权限：可直接用下方输入法语音键继续语音通话'
+              : '安卓内置语音服务需谷歌网络：直接点下方输入框用手机键盘语音键说话，AI 全程语音回复'
+          );
+        };
+
+        rec.onend = () => {
+          if (!callActive || callState !== 'listening') return;
+          const heard = (finalTranscript || interimTranscript).trim();
+          stopCallListening(true);
+          if (heard) {
+            handleCallUserText(heard);
+          } else {
+            setCallState('idle', '点一下下方麦克风继续说话');
+          }
+        };
+
+        rec.start();
+      } catch (_) {
+        showInCallFallback('无法启动浏览器语音，可直接用下方输入法语音键说英文');
+      }
+    }
+
+    function startVoiceCall() {
+      stopMic(false);
+      stopCallSpeaking();
+      stopCallListening(true);
+
+      callActive = true;
+      callSeconds = 0;
+      callTurns = 0;
+      callFallbackMode = false;
+      callCaptionsOn = true;
+
+      if ($('callOverlay')) $('callOverlay').classList.remove('hidden');
+      if ($('callSummaryCard')) $('callSummaryCard').classList.add('hidden');
+      if ($('callDock')) $('callDock').classList.remove('hidden');
+      if ($('callOrbTap')) $('callOrbTap').classList.remove('hidden');
+      if ($('callStatusPill')) $('callStatusPill').classList.remove('hidden');
+      if ($('callCaptionBox')) $('callCaptionBox').classList.remove('hidden');
+      if ($('callCaptionBtn')) $('callCaptionBtn').classList.add('active');
+      if ($('callHintDrawer')) $('callHintDrawer').classList.add('hidden');
+      if ($('callHintBtn')) $('callHintBtn').classList.remove('active');
+      if ($('callFallbackBar')) $('callFallbackBar').classList.add('hidden');
+      if ($('callSettingsSheet')) $('callSettingsSheet').classList.add('hidden');
+      if ($('callUserCaption')) $('callUserCaption').classList.add('hidden');
+      if ($('callTipCaption')) $('callTipCaption').classList.add('hidden');
+      if ($('callTimer')) $('callTimer').textContent = '00:00';
+      if ($('callQuickKey')) $('callQuickKey').value = cfg.apiKey || '';
+      if ($('callQuickPreset')) {
+        $('callQuickPreset').value = cfg.preset === 'zhipu' ? 'zhipu' : 'siliconflow';
+      }
+
+      document.body.style.overflow = 'hidden';
+      updateCallHeaderMeta();
+      setCallState('ringing', '📞 正在接通 AI 口语外教...');
+      playCallTone('connect');
+
+      if (callTimerId) clearInterval(callTimerId);
+      callTimerId = setInterval(() => {
+        callSeconds++;
+        if ($('callTimer')) $('callTimer').textContent = formatCallTime(callSeconds);
+      }, 1000);
+
+      // Ensure there is an opening line in history
+      if (!history.length) startNewConversation(false);
+      const lastAi = [...history].reverse().find((m) => m.role === 'assistant');
+      const opening = lastAi ? lastAi.text : 'Hello! How is your day going so far?';
+
+      setTimeout(() => {
+        if (!callActive) return;
+        speakCallText(opening, 0.96, () => {
+          if (callActive) beginCallListening();
+        });
+      }, 450);
+    }
+
+    function endVoiceCall(silentClose) {
+      stopCallSpeaking();
+      stopCallListening(true);
+      if (callTimerId) { clearInterval(callTimerId); callTimerId = null; }
+
+      if (silentClose || !callActive) {
+        callActive = false;
+        callState = 'idle';
+        if ($('callOverlay')) $('callOverlay').classList.add('hidden');
+        document.body.style.overflow = '';
+        return;
+      }
+
+      callActive = false;
+      playCallTone('hangup');
+      const bonusCoins = callTurns >= 2 ? 20 : (callTurns === 1 ? 10 : 0);
+      if (bonusCoins > 0 && helpers.onReward) {
+        helpers.onReward(bonusCoins, bonusCoins, `📞 完成 AI 语音通话（${callTurns} 轮）`);
+      }
+
+      // Show sleek Duolingo-style Call Summary Card
+      setCallState('summary', '');
+      if ($('callOrbTap')) $('callOrbTap').classList.add('hidden');
+      if ($('callStatusPill')) $('callStatusPill').classList.add('hidden');
+      if ($('callCaptionBox')) $('callCaptionBox').classList.add('hidden');
+      if ($('callHintDrawer')) $('callHintDrawer').classList.add('hidden');
+      if ($('callFallbackBar')) $('callFallbackBar').classList.add('hidden');
+      if ($('callSettingsSheet')) $('callSettingsSheet').classList.add('hidden');
+      if ($('callDock')) $('callDock').classList.add('hidden');
+      if ($('callSumDuration')) $('callSumDuration').textContent = formatCallTime(callSeconds);
+      if ($('callSumTurns')) $('callSumTurns').textContent = `${callTurns} 轮`;
+      if ($('callSumCoins')) $('callSumCoins').textContent = `+${bonusCoins} 🪙`;
+      if ($('callSummaryCard')) $('callSummaryCard').classList.remove('hidden');
+    }
+
+    // Bind Voice Call UI Events
+    if ($('aiStartCallBtn')) {
+      $('aiStartCallBtn').addEventListener('click', startVoiceCall);
+    }
+    if ($('callHangupBtn')) {
+      $('callHangupBtn').addEventListener('click', () => endVoiceCall(false));
+    }
+    if ($('callSumCloseBtn')) {
+      $('callSumCloseBtn').addEventListener('click', () => {
+        if ($('callOverlay')) $('callOverlay').classList.add('hidden');
+        document.body.style.overflow = '';
+        renderMessages();
+      });
+    }
+    if ($('callMicBtn')) {
+      $('callMicBtn').addEventListener('click', () => {
+        if (!callActive) return;
+        if (callState === 'listening') {
+          if (callRecorder && callRecorder.state === 'recording') {
+            callRecorder.stop();
+          } else if (callRec) {
+            try { callRec.stop(); } catch (_) {}
+          }
+          return;
+        }
+        if (callState === 'thinking') return;
+        callFallbackMode = false;
+        if ($('callFallbackBar')) $('callFallbackBar').classList.add('hidden');
+        beginCallListening();
+      });
+    }
+    if ($('callOrbTap')) {
+      $('callOrbTap').addEventListener('click', () => {
+        if (!callActive || callState === 'thinking') return;
+        if (callState === 'speaking') {
+          beginCallListening();
+        } else if (callState === 'listening') {
+          if (callRecorder && callRecorder.state === 'recording') callRecorder.stop();
+          else if (callRec) { try { callRec.stop(); } catch (_) {} }
+        } else {
+          beginCallListening();
+        }
+      });
+    }
+    if ($('callCaptionBtn')) {
+      $('callCaptionBtn').addEventListener('click', () => {
+        callCaptionsOn = !callCaptionsOn;
+        $('callCaptionBtn').classList.toggle('active', callCaptionsOn);
+        if ($('callCaptionBox')) $('callCaptionBox').classList.toggle('hidden', !callCaptionsOn);
+      });
+    }
+    if ($('callHintBtn')) {
+      $('callHintBtn').addEventListener('click', () => {
+        const drawer = $('callHintDrawer');
+        if (!drawer) return;
+        const willOpen = drawer.classList.contains('hidden');
+        drawer.classList.toggle('hidden', !willOpen);
+        $('callHintBtn').classList.toggle('active', willOpen);
+      });
+    }
+    if ($('callHintChips')) {
+      $('callHintChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-call-hint]');
+        if (!btn || !callActive) return;
+        handleCallUserText(btn.dataset.callHint);
+      });
+    }
+    if ($('callReplayBtn')) {
+      $('callReplayBtn').addEventListener('click', () => {
+        if (!callActive || !callLastAiText) return;
+        const now = Date.now();
+        const slow = now - callLastReplayAt < 5000;
+        callLastReplayAt = now;
+        stopCallListening(true);
+        speakCallText(callLastAiText, slow ? 0.8 : 0.96, () => {
+          if (callActive && !callFallbackMode) beginCallListening();
+        });
+        if (slow) helpers.showToast('🐢 已用 0.8x 慢速重读');
+      });
+    }
+    if ($('callGearBtn')) {
+      $('callGearBtn').addEventListener('click', () => {
+        if ($('callSettingsSheet')) $('callSettingsSheet').classList.toggle('hidden');
+      });
+    }
+    if ($('callSetUkBtn')) {
+      $('callSetUkBtn').addEventListener('click', () => {
+        cfg.accent = 'uk';
+        saveConfig(cfg);
+        renderConfigUI();
+        updateCallHeaderMeta();
+        helpers.showToast('已切换 🇬🇧 英式口音');
+      });
+    }
+    if ($('callSetUsBtn')) {
+      $('callSetUsBtn').addEventListener('click', () => {
+        cfg.accent = 'us';
+        saveConfig(cfg);
+        renderConfigUI();
+        updateCallHeaderMeta();
+        helpers.showToast('已切换 🇺🇸 美式口音');
+      });
+    }
+    if ($('callQuickSaveBtn')) {
+      $('callQuickSaveBtn').addEventListener('click', () => {
+        const pKey = $('callQuickPreset').value;
+        const k = $('callQuickKey').value.trim();
+        const presetObj = API_PRESETS[pKey];
+        if (k && presetObj) {
+          cfg.engine = 'online';
+          cfg.preset = pKey;
+          cfg.url = presetObj.url;
+          cfg.model = presetObj.model;
+          cfg.apiKey = k;
+          saveConfig(cfg);
+          renderConfigUI();
+          callFallbackMode = false;
+          if ($('callFallbackBar')) $('callFallbackBar').classList.add('hidden');
+          if ($('callSettingsSheet')) $('callSettingsSheet').classList.add('hidden');
+          helpers.showToast('✓ 已启用免谷歌直连语音识别！点麦克风直接说话');
+        } else {
+          cfg.apiKey = '';
+          saveConfig(cfg);
+          renderConfigUI();
+          helpers.showToast('已清除 Key');
+        }
+      });
+    }
+    if ($('callFallbackSendBtn')) {
+      $('callFallbackSendBtn').addEventListener('click', () => {
+        const inp = $('callFallbackInput');
+        if (!inp) return;
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        handleCallUserText(val);
+      });
+    }
+    if ($('callFallbackInput')) {
+      $('callFallbackInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = $('callFallbackInput').value.trim();
+          if (!val) return;
+          $('callFallbackInput').value = '';
+          handleCallUserText(val);
+        }
+      });
     }
 
     // Populate dropdowns
@@ -760,26 +1467,8 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     // Bind Controls
     $('aiEngineSelect').addEventListener('change', (e) => {
       cfg.engine = e.target.value;
-      if (cfg.engine === 'online' && !cfg.apiKey) configDrawerOpen = true;
       saveConfig(cfg);
       renderConfigUI();
-    });
-
-    $('aiToggleConfigBtn').addEventListener('click', () => {
-      configDrawerOpen = !configDrawerOpen;
-      renderConfigUI();
-    });
-
-    $('aiVoiceModeSelect').addEventListener('change', (e) => {
-      stopAll();
-      cfg.voiceMode = e.target.value;
-      saveConfig(cfg);
-      renderConfigUI();
-    });
-
-    $('aiAutoSendVoiceChk').addEventListener('change', (e) => {
-      cfg.autoSendVoice = e.target.checked;
-      saveConfig(cfg);
     });
 
     $('aiPresetSelect').addEventListener('change', (e) => {
@@ -788,8 +1477,6 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       if (p && p.url) {
         cfg.url = p.url;
         cfg.model = p.model;
-        cfg.asrUrl = p.asrUrl;
-        cfg.asrModel = p.asrModel;
       }
       saveConfig(cfg);
       renderConfigUI();
@@ -798,13 +1485,10 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     $('aiSaveApiBtn').addEventListener('click', () => {
       cfg.url = $('aiApiUrl').value.trim();
       cfg.model = $('aiApiModel').value.trim();
-      cfg.asrUrl = $('aiAsrUrl').value.trim();
-      cfg.asrModel = $('aiAsrModel').value.trim();
       cfg.apiKey = $('aiApiKey').value.trim();
-      configDrawerOpen = false;
       saveConfig(cfg);
       renderConfigUI();
-      helpers.showToast(cfg.apiKey ? '✓ 语音与 AI 配置已保存在本机！点「开口说英语」即可免谷歌说话' : '已清除 Key，将使用离线引擎');
+      helpers.showToast(cfg.apiKey ? '✓ AI 接口配置已保存在本地浏览器' : '已清除 Key，将使用离线引擎');
     });
 
     $('aiAccentUkBtn').addEventListener('click', () => {
@@ -839,61 +1523,6 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       cfg.autoSpeak = e.target.checked;
       saveConfig(cfg);
     });
-
-    // One-Tap Jump to Doubao (豆包) with auto-copied IELTS/Scenario Context Prompt!
-    function buildDoubaoPrompt() {
-      const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
-      const accentName = cfg.accent === 'uk' ? '纯正英式英语（British English）' : '纯正美式英语（American English）';
-      let modeLine = '';
-      if (cfg.mode === 'scenario') {
-        const role = cfg.accent === 'uk' ? sc.roleUk : sc.roleUs;
-        modeLine = `请你扮演「${role}」，与我进行场景对话：${sc.title}。`;
-      } else if (cfg.mode === 'exam') {
-        modeLine = '请你扮演雅思口语考官，按 Part 1 → Part 2 → Part 3 的真实流程对我进行全真提问和追问。';
-      } else {
-        modeLine = '请你作为我的母语语伴，和我围绕留学、CS 计算机专业与日常生活进行自由英文聊天。';
-      }
-      return `你好豆包！我是准备考雅思 6.5–7.0 的计算机专业大学生。${modeLine}
-要求：
-1. 请全程用${accentName}回复我，每次英文回复控制在 2–3 句并以一个自然问题结尾；
-2. 每次我说完后，用简短中文指出我刚才的语法或中式表达错误，并给出 1 句更地道的雅思 7.0 升级表达。
-现在请你先说第一句开场白！`;
-    }
-
-    async function jumpToDoubaoWithPrompt() {
-      const prompt = buildDoubaoPrompt();
-      let copied = false;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(prompt);
-          copied = true;
-        }
-      } catch (_) {}
-      if (!copied) {
-        try {
-          const ta = document.createElement('textarea');
-          ta.value = prompt;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          copied = true;
-        } catch (_) {}
-      }
-      helpers.showToast(copied ? '✓ 已自动复制当前场景指令！正在跳转豆包，粘贴即可开聊' : '正在跳转豆包，进入后直接点语音图标开聊');
-      window.open('https://www.doubao.com/chat/', '_blank', 'noopener,noreferrer');
-    }
-
-    $('aiJumpDoubaoBtn').addEventListener('click', jumpToDoubaoWithPrompt);
-    if ($('aiJumpDoubaoBtn2')) $('aiJumpDoubaoBtn2').addEventListener('click', jumpToDoubaoWithPrompt);
-    if ($('micJumpDoubaoBtn')) {
-      $('micJumpDoubaoBtn').addEventListener('click', () => {
-        $('micHelpModal').classList.add('hidden');
-        jumpToDoubaoWithPrompt();
-      });
-    }
 
     $('aiRestartBtn').addEventListener('click', () => startNewConversation(true));
     $('aiStopSpeakBtn').addEventListener('click', () => {
@@ -938,188 +1567,18 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       }
     });
 
-    // Multi-Brand Step-by-Step Microphone & Voice Wizard (3 Steps per Brand + Live Diagnostic)
-    const BRAND_GUIDES = {
-      xiaomi: {
-        name: '小米 / 红米 (HyperOS / MIUI)',
-        steps: [
-          {
-            title: '第 1 步 · 打开手机系统里的浏览器权限',
-            desc: '打开手机「设置」→「应用设置」→「应用管理」→ 找到你打开本网页所用的浏览器（如小米浏览器 / Chrome / Edge）→「权限管理」→「录音 / 麦克风」设为「仅在使用中允许」。',
-            extra: '提示：桌面快捷方式只是浏览器的入口，权限必须开在浏览器 App 上。'
-          },
-          {
-            title: '第 2 步 · 检查浏览器内的「网站权限」',
-            desc: '直接打开该浏览器访问 gaogao337.github.io/ielts-65-planner/ → 点击地址栏左侧的「锁 / ⓘ」图标（或底部菜单 ☰ → 设置 → 高级/隐私 → 网站权限 → 麦克风）→ 把本站改为「允许」。',
-            extra: '很多时候系统权限已开，但网站本身之前点过“拒绝”会被浏览器单独拦截。'
-          },
-          {
-            title: '第 3 步 · 实测验证（注意国内小米谷歌语音限制）',
-            desc: '点击下方「🎤 立即实测权限」。如果显示“麦克风权限 ✅ 已通过”但语音转文字依然失败，说明手机未安装谷歌语音服务——这并非权限问题！直接点下方「⌨️ 改用手机键盘小话筒」（搜狗/讯飞/小米自带语音）说英文更稳更准！',
-            extra: '好消息：只要麦克风硬件通了，「口语 Part 2 本地录音回放」已经可以正常使用！'
-          }
-        ]
-      },
-      huawei: {
-        name: '华为 / 荣耀 (HarmonyOS / MagicOS)',
-        steps: [
-          {
-            title: '第 1 步 · 开启浏览器系统麦克风权限',
-            desc: '打开手机「设置」→「应用和服务」→「应用管理」→ 找到你使用的浏览器（华为浏览器 / Chrome / Edge）→「权限」→「麦克风」选择「仅使用期间允许」。',
-            extra: '如果开启了纯净模式/隐私保护，请确保没有开启全局禁用麦克风。'
-          },
-          {
-            title: '第 2 步 · 放行本网站的麦克风权限',
-            desc: '在浏览器中打开 gaogao337.github.io/ielts-65-planner/ → 点击地址栏左侧图标或右下角「四个点 / 菜单」→「设置」→「网站设置 → 麦克风」→ 允许本站。',
-            extra: '改完后建议刷新一下页面。'
-          },
-          {
-            title: '第 3 步 · 实测与免折腾语音输入方案',
-            desc: '点下方「🎤 立即实测权限」。注意华为/荣耀手机通常无谷歌框架，浏览器原生 SpeechRecognition 可能受限；若实测麦克风已通但无法转文字，请直接点下方「⌨️ 改用手机键盘小话筒」（百度/讯飞/小艺输入法语音）说英文！',
-            extra: '口语 Part 2 的 2 分钟本地录音功能不依赖谷歌服务，只要麦克风通就能用。'
-          }
-        ]
-      },
-      ov: {
-        name: 'OPPO / 一加 / vivo / iQOO',
-        steps: [
-          {
-            title: '第 1 步 · 开启浏览器系统权限',
-            desc: '打开手机「设置」→「应用」→「应用管理」→ 找到你用来打开本 App 的浏览器 →「权限」→「麦克风」选择「仅在使用时允许」。',
-            extra: '注意同时检查“悬浮窗/后台弹窗”没有拦截权限提示框。'
-          },
-          {
-            title: '第 2 步 · 允许该网站使用麦克风',
-            desc: '打开浏览器进入 gaogao337.github.io/ielts-65-planner/ → 点地址栏左侧「锁 / 滑块图标」或菜单「设置 → 网站设置 → 麦克风」→ 允许本站。',
-            extra: '如果在禁止列表里看到 gaogao337.github.io，点进去改为「允许」。'
-          },
-          {
-            title: '第 3 步 · 实测权限或使用键盘语音',
-            desc: '点击下方「🎤 立即实测权限」查看诊断结果。若因国内系统无谷歌语音引擎导致网页转文字失败，点下方「⌨️ 改用手机键盘小话筒」是最稳定、识别率最高的方案！',
-            extra: '用键盘小话筒说英文同样支持英美发音识别与实时 AI 纠错。'
-          }
-        ]
-      },
-      apple: {
-        name: '苹果 iPhone / iPad (iOS / iPadOS)',
-        steps: [
-          {
-            title: '第 1 步 · 开启 Safari 系统麦克风权限',
-            desc: '打开 iPhone/iPad「设置」→ 往下找到「App → Safari 浏览器」（旧版 iOS 直接在设置里找 Safari）→ 拉到下方「麦克风」→ 选择「询问」或「允许」。',
-            extra: '同时可在「设置 → 通用 → 键盘」里打开「启用听写」，方便随时语音输入。'
-          },
-          {
-            title: '第 2 步 · 检查 Safari 单个网站设置',
-            desc: '在 Safari 打开本网站 → 点击地址栏左侧「大小 / 拼图图标」→ 点「网站设置」→ 把「麦克风」改为「允许」，然后点完成。',
-            extra: '如果是添加到主屏幕的全屏 App，先在 Safari 网页里设一次允许，主屏幕图标也会同步生效。'
-          },
-          {
-            title: '第 3 步 · 实测权限或用苹果自带听写',
-            desc: '点击下方「🎤 立即实测权限」验证。在 iPad/iPhone 上，除了网页语音，直接点苹果键盘右下角的话筒图标（听写）说英文也非常流畅准确！',
-            extra: '切换英文键盘后点听写话筒，英文识别率接近 99%。'
-          }
-        ]
-      },
-      pc: {
-        name: '电脑浏览器 (Mac / Windows)',
-        steps: [
-          {
-            title: '第 1 步 · 允许浏览器访问网站麦克风',
-            desc: '点击浏览器顶部地址栏最左侧的「锁 / 调音滑块图标」→ 找到「麦克风」开关并打开为「允许」→ 刷新页面。',
-            extra: 'Mac Safari 也可在顶部菜单「Safari 浏览器 → 此网站的设置 → 麦克风」设为允许。'
-          },
-          {
-            title: '第 2 步 · 检查电脑系统隐私设置',
-            desc: 'Mac：打开「系统设置 → 隐私与安全性 → 麦克风」勾选 Chrome/Safari；Windows：打开「设置 → 隐私和安全性 → 麦克风」允许浏览器访问。',
-            extra: '确保电脑没有静音外接麦克风。'
-          },
-          {
-            title: '第 3 步 · 点击实测麦克风',
-            desc: '点下方「🎤 立即实测权限」查看实时结果。Chrome 在国内如无法连接谷歌语音服务器，建议直接打字或开启系统听写（Mac 双击 Fn / 听写键）。',
-            extra: '电脑打字练习同时还能锻炼雅思机考打字速度！'
-          }
-        ]
-      }
-    };
-
-    function detectBrand() {
-      const ua = navigator.userAgent || '';
-      if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'apple';
-      if (/Miui|Xiaomi|Redmi|MIX|POCO/i.test(ua)) return 'xiaomi';
-      if (/Huawei|HONOR|HarmonyOS|HMSCore/i.test(ua)) return 'huawei';
-      if (/OPPO|OnePlus|vivo|iQOO|HeyTap/i.test(ua)) return 'ov';
-      if (/Android/i.test(ua)) return 'xiaomi';
-      return 'pc';
-    }
-
-    let wizBrand = detectBrand();
-    let wizStep = 0; // 0, 1, 2
-    let lastHwOk = null;
-    let lastSttStatus = '待检测';
-
-    function renderMicWizard() {
-      const guide = BRAND_GUIDES[wizBrand] || BRAND_GUIDES.xiaomi;
-      const stepObj = guide.steps[wizStep];
-
-      document.querySelectorAll('#micBrandTabs [data-brand]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.brand === wizBrand);
-      });
-
-      $('micWizStepBadge').textContent = `步骤 ${wizStep + 1} / 3 · ${guide.name}`;
-      $('micWizStepTitle').textContent = stepObj.title;
-      $('micWizStepDesc').textContent = stepObj.desc;
-      $('micWizStepExtra').textContent = stepObj.extra || '';
-
-      $('micDiagHw').textContent = lastHwOk === true
-        ? '🎤 麦克风硬件：✅ 已放行'
-        : lastHwOk === false
-          ? '🎤 麦克风硬件：❌ 未授权/被拒'
-          : '🎤 麦克风硬件：待检测';
-      $('micDiagStt').textContent = `🗣️ 网页语音引擎：${lastSttStatus}`;
-
-      document.querySelectorAll('#micWizDots .wiz-dot').forEach((dot, idx) => {
-        dot.classList.toggle('active', idx === wizStep);
-      });
-
-      $('micWizPrevBtn').disabled = wizStep === 0;
-      $('micWizNextBtn').textContent = wizStep === 2 ? '完成，点实测 ↑' : '下一步 →';
-    }
-
-    function openMicHelpModal(reasonText, startStep) {
-      if (reasonText && $('micHelpReason')) $('micHelpReason').textContent = reasonText;
-      if (typeof startStep === 'number') wizStep = startStep;
-      renderMicWizard();
-      if ($('micHelpModal')) $('micHelpModal').classList.remove('hidden');
-    }
-
-    async function startVoiceRecognitionFlow(fromWizard) {
+    // Browser Native Voice Input (STT) with instant cancel + 12s anti-hang timeout
+    $('aiMicBtn').addEventListener('click', () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-
-      // Step 1: Probe actual microphone hardware permission first!
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          probeStream.getTracks().forEach((tr) => tr.stop());
-          lastHwOk = true;
-        } catch (err) {
-          lastHwOk = false;
-          lastSttStatus = '需先开麦克风';
-          openMicHelpModal('检测到当前网站尚未获得麦克风权限，请按下方你的手机品牌分 3 步开启：', 0);
-          return;
-        }
-      }
-
-      // Step 2: Check browser SpeechRecognition support
       if (!SR) {
-        lastSttStatus = '❌ 当前浏览器不支持';
-        openMicHelpModal('好消息：你的麦克风权限已通过！但当前浏览器内核不支持网页语音转文字，请直接点下方「改用手机键盘小话筒」：', 2);
+        helpers.showToast('当前浏览器不支持网页语音转文字，可直接用手机输入法语音键或打字输入');
         return;
       }
-
-      lastSttStatus = '正在启动...';
-      if (fromWizard && $('micHelpModal')) $('micHelpModal').classList.add('hidden');
-
+      if (isListeningMic) {
+        stopMic('已取消语音输入');
+        return;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       try {
         const rec = new SR();
         recognition = rec;
@@ -1131,14 +1590,12 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
         $('aiMicBtn').classList.add('btn-danger');
         $('aiMicStatusStrip').classList.remove('hidden');
 
+        // Safety guard: Android Chrome in China may hang waiting for Google Speech servers
         micTimeout = setTimeout(() => {
-          lastSttStatus = '⚠️ 谷歌语音超时';
-          stopMic(false);
-          openMicHelpModal('✅ 你的麦克风权限其实已正常！但国内网络无法连上浏览器内置的谷歌语音识别服务，无需再折腾权限，直接用下方「手机键盘小话筒」即可秒转英文！', 2);
-        }, 10000);
+          stopMic('语音识别超时（部分安卓机需用手机键盘自带语音键或直接打字）');
+        }, 12000);
 
         rec.onresult = (event) => {
-          lastSttStatus = '✅ 正常可用';
           const transcript = event.results && event.results[0] && event.results[0][0]
             ? event.results[0][0].transcript
             : '';
@@ -1150,214 +1607,17 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
           }
         };
         rec.onerror = (ev) => {
-          const code = ev && ev.error;
-          stopMic(false);
-          if (code === 'not-allowed' || code === 'service-not-allowed') {
-            if (lastHwOk) {
-              lastSttStatus = '❌ 系统缺谷歌语音服务';
-              openMicHelpModal('✅ 诊断完成：你的浏览器麦克风权限其实已经开好了！报错是因为当前手机系统缺少谷歌语音识别服务（service-not-allowed），不用再翻设置啦，点下方「⌨️ 改用手机键盘小话筒」即可畅快说英文！', 2);
-            } else {
-              lastSttStatus = '❌ 被拒绝';
-              openMicHelpModal('浏览器拦截了语音权限，请选你的手机品牌按第 1→2 步开启：', 0);
-            }
-          } else if (code === 'network') {
-            lastSttStatus = '⚠️ 网络受限';
-            openMicHelpModal('✅ 麦克风已通，但浏览器自带语音识别无法连接外网服务器，点下方「⌨️ 改用手机键盘小话筒」国内秒转英文！', 2);
-          } else {
-            lastSttStatus = `⚠️ ${code || '未识别'}`;
-            helpers.showToast('未识别到清晰英文，请靠近麦克风重试或用手机键盘语音键');
-          }
+          const reason = ev && ev.error === 'not-allowed'
+            ? '未授权麦克风权限，请在浏览器设置中允许麦克风或直接打字'
+            : '语音识别未成功（国内部分浏览器限制网页语音接口，推荐用手机输入法语音键）';
+          stopMic(reason);
         };
         rec.onend = () => {
           if (isListeningMic) stopMic(false);
         };
         rec.start();
       } catch (_) {
-        stopMic(false);
-        lastSttStatus = '❌ 启动失败';
-        openMicHelpModal('网页语音识别启动失败，请按第 3 步改用手机键盘小话筒：', 2);
-      }
-    }
-
-    // Wizard controls
-    if ($('micBrandTabs')) {
-      $('micBrandTabs').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-brand]');
-        if (!btn) return;
-        wizBrand = btn.dataset.brand;
-        wizStep = 0;
-        renderMicWizard();
-      });
-    }
-    if ($('micWizPrevBtn')) {
-      $('micWizPrevBtn').addEventListener('click', () => {
-        if (wizStep > 0) { wizStep--; renderMicWizard(); }
-      });
-    }
-    if ($('micWizNextBtn')) {
-      $('micWizNextBtn').addEventListener('click', () => {
-        if (wizStep < 2) { wizStep++; renderMicWizard(); }
-        else startVoiceRecognitionFlow(true);
-      });
-    }
-    if ($('closeMicHelpBtn')) {
-      $('closeMicHelpBtn').addEventListener('click', () => $('micHelpModal').classList.add('hidden'));
-    }
-    if ($('micHelpModal')) {
-      $('micHelpModal').addEventListener('click', (e) => {
-        if (e.target.id === 'micHelpModal') $('micHelpModal').classList.add('hidden');
-      });
-    }
-    if ($('micRetryPermBtn')) {
-      $('micRetryPermBtn').addEventListener('click', () => startVoiceRecognitionFlow(true));
-    }
-    if ($('micUseKeyboardBtn')) {
-      $('micUseKeyboardBtn').addEventListener('click', () => {
-        $('micHelpModal').classList.add('hidden');
-        const inp = $('aiChatInput');
-        if (inp) {
-          inp.focus();
-          inp.placeholder = '点开手机输入法键盘上的小话筒，直接说英文就能转文字发送...';
-        }
-        helpers.showToast('已打开输入框，点击手机键盘小话筒即可说英文！');
-      });
-    }
-
-    // Direct In-App Native Recording -> Domestic Cloud ASR (Works on 100% of Xiaomi/Huawei/OPPO/vivo/iPad, ZERO Google!)
-    async function startDirectAsrRecording() {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        openMicHelpModal('当前浏览器环境不支持原生录音接口，请换用 Chrome / Edge / Safari 打开：', 0);
-        return;
-      }
-
-      try {
-        asrStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        lastHwOk = true;
-      } catch (_) {
-        lastHwOk = false;
-        lastSttStatus = '需先开麦克风';
-        openMicHelpModal('检测到浏览器尚未放行本网站的麦克风权限，请按下方你的手机品牌分步开启：', 0);
-        return;
-      }
-
-      asrChunks = [];
-      asrCancelFlag = false;
-      asrSec = 0;
-      $('aiRecTimer').textContent = '00:00';
-      $('aiRecBar').classList.remove('hidden');
-      $('aiLastAudioBox').classList.add('hidden');
-      $('aiMicBtn').textContent = '⏹ 结束录音';
-      $('aiMicBtn').classList.add('btn-danger');
-      isRecordingAsr = true;
-
-      try {
-        asrRecorder = new MediaRecorder(asrStream);
-      } catch (_) {
-        stopAsrRecording(true);
-        helpers.showToast('当前设备不支持 MediaRecorder 录音');
-        return;
-      }
-
-      asrRecorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) asrChunks.push(e.data);
-      };
-
-      asrRecorder.onstop = async () => {
-        const chunksCopy = asrChunks.slice();
-        asrChunks = [];
-        if (asrCancelFlag || !chunksCopy.length) return;
-
-        const mime = (asrRecorder && asrRecorder.mimeType) || 'audio/webm';
-        const rawBlob = new Blob(chunksCopy, { type: mime });
-        const audioUrl = URL.createObjectURL(rawBlob);
-
-        // If user has configured a domestic free ASR Key (SiliconFlow / Zhipu / OpenAI), transcribe in ~1s!
-        if (cfg.apiKey && cfg.asrUrl) {
-          $('aiBusyText').textContent = '🎧 正在用免谷歌语音引擎识别你刚说的英文...';
-          $('aiTypingHint').classList.remove('hidden');
-          activeAbortCtrl = new AbortController();
-          const tOut = setTimeout(() => { if (activeAbortCtrl) activeAbortCtrl.abort(); }, 20000);
-          try {
-            const text = await callCloudASR(cfg, rawBlob, activeAbortCtrl.signal);
-            clearTimeout(tOut);
-            activeAbortCtrl = null;
-            $('aiTypingHint').classList.add('hidden');
-            if (!text) {
-              helpers.showToast('未识别到清晰语音，请靠近麦克风再试一次');
-              return;
-            }
-            $('aiChatInput').value = text;
-            if (cfg.autoSendVoice !== false) {
-              handleSend();
-            } else {
-              $('aiChatInput').focus();
-              helpers.showToast('✓ 已转成英文！检查无误点「发送」即可');
-            }
-          } catch (err) {
-            clearTimeout(tOut);
-            activeAbortCtrl = null;
-            $('aiTypingHint').classList.add('hidden');
-            $('aiLastAudioBox').classList.remove('hidden');
-            $('aiLastAudioBox').innerHTML = `
-              <div><strong>⚠️ 语音转文字失败（${escapeHtml(err.message)}）</strong>，你可以先回听自己的录音或检查「⚙️ 语音 & AI 配置」里的 Key：</div>
-              <audio controls src="${audioUrl}" style="width:100%;margin-top:6px;"></audio>
-            `;
-          }
-        } else {
-          // No Key yet: still play back their recording AND give 1-tap button to open free SiliconFlow/Zhipu config!
-          $('aiLastAudioBox').classList.remove('hidden');
-          $('aiLastAudioBox').innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong>✅ 麦克风录音已通（不依赖谷歌！）</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="aiOpenFreeAsrCfgBtn">免费配硅基流动 Key 开启自动转文字 →</button>
-            </div>
-            <p class="small-muted" style="margin:4px 0 6px;">在硅基流动 (cloud.siliconflow.cn) 免费领一把 Key 填进配置，以后点「✅ 说完了」1 秒直接转英文并自动让 AI 纠错！</p>
-            <audio controls src="${audioUrl}" style="width:100%;"></audio>
-          `;
-          const openBtn = $('aiOpenFreeAsrCfgBtn');
-          if (openBtn) {
-            openBtn.addEventListener('click', () => {
-              configDrawerOpen = true;
-              renderConfigUI();
-              $('aiApiKey').focus();
-            });
-          }
-        }
-      };
-
-      asrRecorder.start();
-      asrTimer = setInterval(() => {
-        asrSec++;
-        const mm = String(Math.floor(asrSec / 60)).padStart(2, '0');
-        const ss = String(asrSec % 60).padStart(2, '0');
-        $('aiRecTimer').textContent = `${mm}:${ss}`;
-        if (asrSec >= 60) {
-          stopAsrRecording(false);
-          helpers.showToast('单条录音已达 60 秒上限，自动停止并识别');
-        }
-      }, 1000);
-    }
-
-    $('aiRecFinishBtn').addEventListener('click', () => stopAsrRecording(false));
-    $('aiRecCancelBtn').addEventListener('click', () => {
-      stopAsrRecording(true);
-      helpers.showToast('已取消本次录音');
-    });
-
-    $('aiMicBtn').addEventListener('click', () => {
-      if (isRecordingAsr) {
-        stopAsrRecording(false);
-        return;
-      }
-      if (isListeningMic) {
-        stopMic('已取消语音输入');
-        return;
-      }
-      if ((cfg.voiceMode || 'asr') === 'asr') {
-        startDirectAsrRecording();
-      } else {
-        startVoiceRecognitionFlow(false);
+        stopMic('无法启动语音识别，请改用打字或手机输入法语音键');
       }
     });
 

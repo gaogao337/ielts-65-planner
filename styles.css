@@ -633,7 +633,53 @@ select:focus, input:focus, textarea:focus {
   gap: 8px;
   flex-wrap: wrap;
 }
-.update-prompt-card { max-width: 460px; }
+.mic-brand-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mic-diag-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.mic-wiz-stage { min-height: 112px; margin-bottom: 10px; }
+.mic-wiz-dots { display: flex; justify-content: center; gap: 7px; margin-bottom: 12px; }
+.wiz-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width 0.2s, background 0.2s;
+}
+.wiz-dot.active { width: 22px; background: var(--primary); }
+.mic-wiz-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mic-wiz-alt {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-prompt-card { max-width: 480px; }
 .update-modal-actions {
   display: grid;
   grid-template-columns: 1fr 1.35fr;

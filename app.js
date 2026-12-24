@@ -5,14 +5,23 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.6.3';
+  const APP_VERSION = '2.6.4';
   const FALLBACK_CHANGELOG = [
     {
-      version: '2.6.3',
+      version: '2.6.4',
       date: '2026-12-24',
       tag: '最新',
       items: [
-        '🎙️ 点「开口说英语」先主动拉起系统一键授权弹窗；无权限时弹出分设备 3 步开启向导',
+        '🧭 新增「分品牌 3 步语音权限向导弹窗」：支持小米/红米、华为/荣耀、OPPO/vivo、苹果 iPhone/iPad、电脑逐步引导',
+        '🔬 实时硬件与引擎双项诊断：自动区分“没开权限”还是“国内手机缺谷歌语音服务”，避免白折腾设置'
+      ]
+    },
+    {
+      version: '2.6.3',
+      date: '2026-12-24',
+      tag: '优化',
+      items: [
+        '🎙️ 点「开口说英语」先主动拉起系统一键授权弹窗；无权限时弹出引导弹窗',
         '⌨️ 新增「一键改用手机键盘语音」平替入口，免折腾浏览器权限直接说英文'
       ]
     },

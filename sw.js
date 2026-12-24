@@ -1,13 +1,13 @@
-// Cache-First Service Worker v10
-const CACHE_NAME = 'ielts-65-planner-v10';
+// Cache-First Service Worker v11
+const CACHE_NAME = 'ielts-65-planner-v11';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.6.3',
-  './data.js?v=2.6.3',
-  './lessons.js?v=2.6.3',
-  './ai_chat.js?v=2.6.3',
-  './app.js?v=2.6.3',
+  './styles.css?v=2.6.4',
+  './data.js?v=2.6.4',
+  './lessons.js?v=2.6.4',
+  './ai_chat.js?v=2.6.4',
+  './app.js?v=2.6.4',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

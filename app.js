@@ -5,8 +5,17 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.7.0';
+  const APP_VERSION = '2.7.1';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.7.1',
+      date: '2026-12-24',
+      tag: '最新',
+      items: [
+        '🫛 新增「一键带当前场景跳豆包语音练」按钮：自动复制英/美考官或场景指令并直接跳转豆包，零配置免权限实时语音练口语！',
+        '🔗 配置面板新增直达跳转按钮（一键跳硅基流动 / 智谱领免费 Key），不用看长文字自己找网址'
+      ]
+    },
     {
       version: '2.7.0',
       date: '2026-12-24',

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>雅思 5.0 → 6.5/7.0 真题打卡 App · 剑雅 14–20 完整版</title>
-  <link rel="stylesheet" href="styles.css?v=2.7.0" />
+  <link rel="stylesheet" href="styles.css?v=2.7.1" />
 </head>
 <body>
   <header class="app-header">
@@ -240,6 +240,7 @@
               <option value="offline">⚡ 离线智能引擎（0 费用免 Key）</option>
               <option value="online">🌐 联网真 AI 大模型（自填 Key）</option>
             </select>
+            <button type="button" class="btn btn-primary btn-sm" id="aiJumpDoubaoBtn">🫛 带当前场景跳豆包语音练 ↗</button>
             <button type="button" class="btn btn-secondary btn-sm" id="aiToggleConfigBtn">⚙️ 语音 &amp; AI 配置</button>
             <button type="button" class="btn btn-ghost btn-sm" id="aiStopSpeakBtn">🔇 停止朗读</button>
             <button type="button" class="btn btn-ghost btn-sm" id="aiRestartBtn">🔄 重新开局</button>
@@ -266,8 +267,12 @@
         <!-- Unified Voice ASR + Online LLM Config Drawer -->
         <div class="ai-online-box hidden" id="aiOnlineConfigBox">
           <div class="small-muted" style="margin-bottom:8px;">
-            <strong>⚙️ 免谷歌语音识别 + 联网真 AI 配置（Key 仅存本机浏览器，国内直连）：</strong><br/>
-            推荐选 <strong>硅基流动（免费 SenseVoiceSmall 语音 + 免费 Qwen 对话）</strong> 或 <strong>智谱 BigModel</strong>，注册领一把 Key 就能同时搞定「点按钮直接说话」+「真 AI 对话」！
+            <strong>⚙️ 免谷歌语音 + 联网真 AI 快捷入口（点下方按钮直接跳转，不用手打网址）：</strong>
+          </div>
+          <div class="btn-group" style="margin-bottom:10px;">
+            <a class="btn btn-primary btn-sm" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer">🔗 直达硅基流动领免费 Key ↗</a>
+            <a class="btn btn-secondary btn-sm" href="https://open.bigmodel.cn/usercenter/apikeys" target="_blank" rel="noopener noreferrer">🔗 直达智谱领 Key ↗</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="aiJumpDoubaoBtn2">🫛 不想配 Key？直接跳豆包语音练 ↗</button>
           </div>
           <div class="ai-api-grid">
             <select id="aiPresetSelect" aria-label="服务商预设"></select>
@@ -963,8 +968,11 @@
       </div>
 
       <div class="mic-wiz-alt">
-        <span class="small-muted">不想折腾或国内手机缺谷歌语音服务？</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="micUseKeyboardBtn">⌨️ 改用手机键盘小话筒</button>
+        <span class="small-muted">不想折腾权限？直接带本场景跳去豆包免费语音练：</span>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary btn-sm" id="micJumpDoubaoBtn">🫛 跳去豆包实时语音 ↗</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="micUseKeyboardBtn">⌨️ 键盘语音</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1044,9 +1052,9 @@
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=2.7.0"></script>
-  <script src="lessons.js?v=2.7.0"></script>
-  <script src="ai_chat.js?v=2.7.0"></script>
-  <script src="app.js?v=2.7.0"></script>
+  <script src="data.js?v=2.7.1"></script>
+  <script src="lessons.js?v=2.7.1"></script>
+  <script src="ai_chat.js?v=2.7.1"></script>
+  <script src="app.js?v=2.7.1"></script>
 </body>
 </html>

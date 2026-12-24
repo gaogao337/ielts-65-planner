@@ -840,6 +840,61 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       saveConfig(cfg);
     });
 
+    // One-Tap Jump to Doubao (豆包) with auto-copied IELTS/Scenario Context Prompt!
+    function buildDoubaoPrompt() {
+      const sc = SCENARIOS.find((s) => s.id === cfg.scenarioId) || SCENARIOS[0];
+      const accentName = cfg.accent === 'uk' ? '纯正英式英语（British English）' : '纯正美式英语（American English）';
+      let modeLine = '';
+      if (cfg.mode === 'scenario') {
+        const role = cfg.accent === 'uk' ? sc.roleUk : sc.roleUs;
+        modeLine = `请你扮演「${role}」，与我进行场景对话：${sc.title}。`;
+      } else if (cfg.mode === 'exam') {
+        modeLine = '请你扮演雅思口语考官，按 Part 1 → Part 2 → Part 3 的真实流程对我进行全真提问和追问。';
+      } else {
+        modeLine = '请你作为我的母语语伴，和我围绕留学、CS 计算机专业与日常生活进行自由英文聊天。';
+      }
+      return `你好豆包！我是准备考雅思 6.5–7.0 的计算机专业大学生。${modeLine}
+要求：
+1. 请全程用${accentName}回复我，每次英文回复控制在 2–3 句并以一个自然问题结尾；
+2. 每次我说完后，用简短中文指出我刚才的语法或中式表达错误，并给出 1 句更地道的雅思 7.0 升级表达。
+现在请你先说第一句开场白！`;
+    }
+
+    async function jumpToDoubaoWithPrompt() {
+      const prompt = buildDoubaoPrompt();
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(prompt);
+          copied = true;
+        }
+      } catch (_) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = prompt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          copied = true;
+        } catch (_) {}
+      }
+      helpers.showToast(copied ? '✓ 已自动复制当前场景指令！正在跳转豆包，粘贴即可开聊' : '正在跳转豆包，进入后直接点语音图标开聊');
+      window.open('https://www.doubao.com/chat/', '_blank', 'noopener,noreferrer');
+    }
+
+    $('aiJumpDoubaoBtn').addEventListener('click', jumpToDoubaoWithPrompt);
+    if ($('aiJumpDoubaoBtn2')) $('aiJumpDoubaoBtn2').addEventListener('click', jumpToDoubaoWithPrompt);
+    if ($('micJumpDoubaoBtn')) {
+      $('micJumpDoubaoBtn').addEventListener('click', () => {
+        $('micHelpModal').classList.add('hidden');
+        jumpToDoubaoWithPrompt();
+      });
+    }
+
     $('aiRestartBtn').addEventListener('click', () => startNewConversation(true));
     $('aiStopSpeakBtn').addEventListener('click', () => {
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();

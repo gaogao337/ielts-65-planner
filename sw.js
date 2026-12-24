@@ -1,7 +1,6 @@
-// Smart Offline Service Worker v5
-// Network-first for HTML/JS/CSS/JSON so online users always receive fresh updates,
-// with automatic offline cache fallback when disconnected.
-const CACHE_NAME = 'ielts-65-planner-v5';
+// Cache-First Service Worker v6 (User controls when to update via in-app modal!)
+// version.json always fetches fresh from network so the update prompt modal triggers immediately.
+const CACHE_NAME = 'ielts-65-planner-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +9,6 @@ const ASSETS = [
   './lessons.js',
   './ai_chat.js',
   './app.js',
-  './version.json',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -19,7 +17,7 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );
 });
 
@@ -42,24 +40,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache version.json checks aggressively
+  // Always check version.json live from network so update dialog pops accurately
   if (url.pathname.endsWith('version.json')) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match('./version.json'))
+      fetch(event.request, { cache: 'no-store' }).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } }))
     );
     return;
   }
 
-  // Network-first with offline cache fallback for seamless auto-updates
+  // Serve cached assets until the user clicks "立即更新"
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => caches.match('./index.html')))
   );
 });

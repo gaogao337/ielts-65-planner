@@ -3,17 +3,17 @@
   'use strict';
 
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
-  const SEEN_VER_KEY = 'ielts_65_last_seen_version';
-  const APP_VERSION = '2.4.0';
+  const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
+  const APP_VERSION = '2.5.0';
   const FALLBACK_CHANGELOG = [
     {
-      version: '2.4.0',
+      version: '2.5.0',
       date: '2026-12-24',
       tag: '最新',
       items: [
-        '🆕 新增 App 内自动检查更新横幅：有新版本时一键原地更新，无需重加桌面快捷方式',
-        '📜 新增顶部版本号红点徽章与「本次更新了什么」更新日志弹窗',
-        '⚡ 升级离线缓存为「联网优先拉最新 + 断网秒切离线」智能策略 (SW v5)'
+        '📱 修复手机端顶部挤压排版：标题整行显示 + 状态胶囊清爽横排',
+        '🔔 改为原生风格「发现新版本」居中选择弹窗：支持选「立即更新」或「暂不更新」',
+        '☑️ 弹窗右下角支持勾选「不再提示此版本」；不勾选则每次进入 App 继续提醒'
       ]
     },
     {
@@ -2361,15 +2361,9 @@
   function setupAppUpdater() {
     let remoteInfo = null;
     let swRegistration = null;
-    let lastCheckTs = 0;
 
-    document.getElementById('headerVersionText').textContent = `v${APP_VERSION}`;
     document.getElementById('settingsCurVersion').textContent = `v${APP_VERSION}`;
-    document.getElementById('clCurrentBadge').textContent = `当前运行 v${APP_VERSION}`;
-
-    const seenVer = localStorage.getItem(SEEN_VER_KEY);
-    const hasUnread = seenVer !== APP_VERSION;
-    document.getElementById('versionUnreadDot').classList.toggle('hidden', !hasUnread);
+    document.getElementById('clCurrentBadge').textContent = `当前版本 v${APP_VERSION}`;
 
     function renderChangelogList(entries, remoteVer) {
       const listEl = document.getElementById('changelogList');
@@ -2381,7 +2375,7 @@
               <div>
                 <strong>v${escapeHtml(e.version)}</strong>
                 ${e.tag ? `<span class="badge badge-phase" style="margin-left:6px;">${escapeHtml(e.tag)}</span>` : ''}
-                ${remoteVer && e.version === remoteVer && compareSemver(remoteVer, APP_VERSION) > 0 ? '<span class="badge badge-cam" style="margin-left:4px;">🆕 待更新</span>' : ''}
+                ${remoteVer && e.version === remoteVer && compareSemver(remoteVer, APP_VERSION) > 0 ? '<span class="badge badge-cam" style="margin-left:4px;">🆕 可更新</span>' : ''}
               </div>
               <span class="small-muted">${escapeHtml(e.date || '')}</span>
             </div>
@@ -2391,7 +2385,22 @@
         .join('');
     }
 
-    function openChangelogModal(isPostUpgrade) {
+    function openUpdatePromptModal(data) {
+      const ver = data.version;
+      const latestEntry = (data.changelog && data.changelog[0]) || { version: ver, date: data.date || '', items: [data.title || '优化体验与新功能'] };
+      document.getElementById('upVersionBadge').textContent = `🆕 发现新版本 v${ver}`;
+      document.getElementById('updatePromptTitle').textContent = data.title ? `新版本：${data.title}` : `发现新版本 v${ver}`;
+      document.getElementById('upSubtitle').textContent = `当前版本 v${APP_VERSION} → 最新版本 v${ver}（更新会完整保留你的打卡数据与笔记）`;
+      document.getElementById('upHeadline').textContent = `v${latestEntry.version} 更新了什么：`;
+      document.getElementById('upDate').textContent = latestEntry.date || '';
+      document.getElementById('upItemsList').innerHTML = (latestEntry.items || [])
+        .map((it) => `<li>${escapeHtml(it)}</li>`)
+        .join('');
+      document.getElementById('upDontRemindChk').checked = false;
+      document.getElementById('updatePromptModal').classList.remove('hidden');
+    }
+
+    function openChangelogModal() {
       const entries = remoteInfo && remoteInfo.changelog ? remoteInfo.changelog : FALLBACK_CHANGELOG;
       const remoteVer = remoteInfo ? remoteInfo.version : null;
       const hasNewer = remoteVer && compareSemver(remoteVer, APP_VERSION) > 0;
@@ -2400,31 +2409,14 @@
       document.getElementById('clCurrentBadge').textContent = hasNewer
         ? `当前 v${APP_VERSION} → 线上最新版 v${remoteVer}`
         : `当前已是最新版 v${APP_VERSION}`;
-      document.getElementById('clSubHint').textContent = isPostUpgrade
-        ? `🎉 欢迎升级到 v${APP_VERSION}！以下是本次新增亮点（你的打卡数据已完整保留）：`
-        : 'App 联网时会自动检查更新并支持一键原地升级，无需重新添加桌面图标。';
       document.getElementById('clApplyUpdateBtn').classList.toggle('hidden', !hasNewer);
       document.getElementById('changelogModal').classList.remove('hidden');
-
-      localStorage.setItem(SEEN_VER_KEY, APP_VERSION);
-      document.getElementById('versionUnreadDot').classList.add('hidden');
-    }
-
-    function showUpdateBanner(ver, title) {
-      const banner = document.getElementById('updateBanner');
-      document.getElementById('updateBannerMsg').textContent = ver
-        ? `发现新版本 v${ver}${title ? `（${title}）` : ''} — 点击一键原地更新，数据 100% 保留`
-        : '检测到新版本已就绪 — 点击一键原地更新，数据 100% 保留';
-      banner.classList.remove('hidden');
-      document.getElementById('versionUnreadDot').classList.remove('hidden');
-      document.getElementById('settingsUpdateStatus').textContent = ver
-        ? `🆕 线上已有新版本 v${ver}，点击顶部横幅或「更新日志」一键升级！`
-        : '🆕 检测到新版本，点击一键升级！';
     }
 
     async function applyUpdateNow() {
-      showToast('正在清理旧缓存并加载最新版本...');
+      showToast('正在更新至最新版本...');
       try {
+        localStorage.removeItem(IGNORED_VER_KEY);
         if (swRegistration && swRegistration.waiting) {
           swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
@@ -2433,7 +2425,6 @@
           await Promise.all(keys.map((k) => caches.delete(k)));
         }
       } catch (_) {}
-      // Force fresh reload without losing localStorage
       const url = new URL(window.location.href);
       url.searchParams.set('v', Date.now().toString());
       window.location.replace(url.toString());
@@ -2441,23 +2432,22 @@
 
     async function checkRemoteVersion(manual) {
       if (location.protocol !== 'http:' && location.protocol !== 'https:') {
-        if (manual) showToast(`当前为本地离线文件 (v${APP_VERSION})，线上版打开后支持自动在线检测更新`);
+        if (manual) showToast(`当前为本地离线文件 (v${APP_VERSION})，在线版支持自动检测新版本弹窗`);
         return;
       }
-      const now = Date.now();
-      if (!manual && now - lastCheckTs < 180000) return;
-      lastCheckTs = now;
-
       try {
-        const resp = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+        const resp = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
         remoteInfo = data;
         if (data && data.version && compareSemver(data.version, APP_VERSION) > 0) {
-          showUpdateBanner(data.version, data.title);
-          if (manual) openChangelogModal(false);
+          document.getElementById('settingsUpdateStatus').textContent = `🆕 发现新版本 v${data.version}（点击「检查更新」可立即升级）`;
+          const ignoredVer = localStorage.getItem(IGNORED_VER_KEY);
+          if (manual || ignoredVer !== data.version) {
+            openUpdatePromptModal(data);
+          }
         } else {
-          document.getElementById('settingsUpdateStatus').textContent = `✓ 当前已是最新版本 (v${APP_VERSION})，上次检查：刚刚`;
+          document.getElementById('settingsUpdateStatus').textContent = `✓ 当前已是最新版本 (v${APP_VERSION})`;
           if (manual) showToast(`✓ 当前已是最新版本 v${APP_VERSION}`);
         }
       } catch (_) {
@@ -2465,52 +2455,37 @@
       }
     }
 
-    // Bind buttons
-    document.getElementById('headerVersionBtn').addEventListener('click', () => openChangelogModal(false));
-    document.getElementById('openChangelogBtn').addEventListener('click', () => openChangelogModal(false));
+    // Update prompt modal buttons
+    document.getElementById('upNowBtn').addEventListener('click', applyUpdateNow);
+    document.getElementById('upLaterBtn').addEventListener('click', () => {
+      const dontRemind = document.getElementById('upDontRemindChk').checked;
+      if (dontRemind && remoteInfo && remoteInfo.version) {
+        localStorage.setItem(IGNORED_VER_KEY, remoteInfo.version);
+        showToast(`已设为不再提示 v${remoteInfo.version}（可在设置中手动更新）`);
+      }
+      document.getElementById('updatePromptModal').classList.add('hidden');
+    });
+
+    // Changelog & Settings buttons
+    document.getElementById('openChangelogBtn').addEventListener('click', openChangelogModal);
     document.getElementById('closeChangelogBtn').addEventListener('click', () => document.getElementById('changelogModal').classList.add('hidden'));
     document.getElementById('clDoneBtn').addEventListener('click', () => document.getElementById('changelogModal').classList.add('hidden'));
     document.getElementById('changelogModal').addEventListener('click', (e) => {
       if (e.target.id === 'changelogModal') e.target.classList.add('hidden');
     });
-
-    document.getElementById('updateSeeWhatsNewBtn').addEventListener('click', () => openChangelogModal(false));
-    document.getElementById('updateApplyNowBtn').addEventListener('click', applyUpdateNow);
     document.getElementById('clApplyUpdateBtn').addEventListener('click', applyUpdateNow);
-    document.getElementById('updateDismissBtn').addEventListener('click', () => {
-      document.getElementById('updateBanner').classList.add('hidden');
-    });
     document.getElementById('checkUpdateNowBtn').addEventListener('click', () => checkRemoteVersion(true));
     document.getElementById('clCheckBtn').addEventListener('click', () => checkRemoteVersion(true));
 
-    // Register Service Worker & listen for silent background updates
+    // Register Service Worker (cache-first for stability; user chooses when to update!)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       navigator.serviceWorker.register('./sw.js').then((reg) => {
         swRegistration = reg;
-        if (reg.waiting) showUpdateBanner(null, '新版本已下载');
-        reg.addEventListener('updatefound', () => {
-          const nw = reg.installing;
-          if (!nw) return;
-          nw.addEventListener('statechange', () => {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              checkRemoteVersion(false);
-              showUpdateBanner(remoteInfo && remoteInfo.version, remoteInfo && remoteInfo.title);
-            }
-          });
-        });
       }).catch(() => {});
     }
 
-    // Auto-check on open & when returning to the App from background
-    setTimeout(() => checkRemoteVersion(false), 1200);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkRemoteVersion(false);
-    });
-
-    // If user just upgraded from a previous seen version, greet with What's New automatically!
-    if (seenVer && seenVer !== APP_VERSION) {
-      setTimeout(() => openChangelogModal(true), 600);
-    }
+    // Check every time the user enters the App (respecting "不再提示此版本")
+    setTimeout(() => checkRemoteVersion(false), 900);
   }
 
   function init() {

@@ -614,66 +614,19 @@ select:focus, input:focus, textarea:focus {
 .reuse-tip-box { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--primary-soft); font-size: 13px; }
 .reuse-tip-box ul { margin: 6px 0 0; padding-left: 18px; }
 
-/* Auto-Update Banner, Version Badge & What's New Changelog Modal */
-.update-banner {
-  background: linear-gradient(90deg, #0f766e, #2563eb);
-  color: #fff;
-  padding: 10px 16px;
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+/* Update Prompt Modal & What's New Changelog Modal */
+.update-prompt-card { max-width: 460px; }
+.update-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 10px;
 }
-.update-banner-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+.update-modal-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 10px;
+  color: var(--text-soft);
 }
-.update-banner-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; }
-.update-pill-tag {
-  background: #fbbf24;
-  color: #0f172a;
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.update-btn-now { background: #fff; color: #0f766e; font-weight: 800; }
-.update-btn-now:hover { background: #f0fdfa; }
-.update-btn-outline { background: rgba(255,255,255,0.16); color: #fff; border-color: rgba(255,255,255,0.35); }
-.update-btn-outline:hover { background: rgba(255,255,255,0.26); }
-.update-dismiss-btn {
-  border: none;
-  background: transparent;
-  color: rgba(255,255,255,0.85);
-  font-size: 16px;
-  cursor: pointer;
-  padding: 4px 6px;
-}
-
-.pill-version {
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  color: var(--text-muted);
-  cursor: pointer;
-  position: relative;
-  gap: 5px;
-  font-family: inherit;
-}
-.pill-version:hover { border-color: var(--primary); color: var(--primary); }
-.ver-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ef4444;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
-  display: inline-block;
-}
-
 .changelog-modal-card { max-width: 600px; max-height: 84vh; overflow-y: auto; }
 .changelog-list { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .cl-entry {
@@ -1144,8 +1097,27 @@ select:focus, input:focus, textarea:focus {
   select, input[type="text"], input[type="number"], input[type="date"], textarea { font-size: 16px; }
 }
 @media (max-width: 640px) {
-  .header-actions { gap: 6px; }
-  .pill { padding: 4px 8px; font-size: 11.5px; }
+  .header-inner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px 8px;
+    gap: 10px;
+  }
+  .brand { min-width: 0; }
+  .brand h1 { font-size: 16px; }
+  .brand-sub { font-size: 11.5px; }
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .pill {
+    padding: 4px 9px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .icon-btn { width: 32px; height: 32px; font-size: 15px; flex-shrink: 0; }
   .heatmap-grid { grid-template-columns: 52px repeat(7, 1fr); gap: 3px; }
   .hm-cell { padding: 4px 2px; font-size: 10.5px; }
   .field-row, .field-row.four-cols { grid-template-columns: 1fr 1fr; }

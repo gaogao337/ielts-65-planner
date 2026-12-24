@@ -14,21 +14,6 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Auto-Update Notification Banner (shown automatically when new version is live) -->
-  <div class="update-banner hidden" id="updateBanner" role="alert">
-    <div class="update-banner-inner">
-      <div class="update-banner-text">
-        <span class="update-pill-tag">🆕 发现新版本</span>
-        <span id="updateBannerMsg">检测到新版本可用，点击即可原地更新（打卡数据 100% 保留）</span>
-      </div>
-      <div class="btn-group">
-        <button type="button" class="btn btn-sm update-btn-outline" id="updateSeeWhatsNewBtn">看更新了什么</button>
-        <button type="button" class="btn btn-sm update-btn-now" id="updateApplyNowBtn">一键原地更新 ↻</button>
-        <button type="button" class="update-dismiss-btn" id="updateDismissBtn" aria-label="稍后提醒">✕</button>
-      </div>
-    </div>
-  </div>
-
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
@@ -40,10 +25,6 @@
       </div>
 
       <div class="header-actions">
-        <button type="button" class="pill pill-version" id="headerVersionBtn" title="查看版本更新日志与检查更新">
-          <span id="headerVersionText">v2.4.0</span>
-          <span class="ver-dot hidden" id="versionUnreadDot" aria-label="有新更新"></span>
-        </button>
         <span class="pill pill-level" id="headerLevelPill" title="点击查看段位与奖励">🌱 Lv.1</span>
         <span class="pill pill-coin" id="headerCoinPill" title="学习币可兑换现实奖励">🪙 0</span>
         <span class="pill pill-freeze" id="headerFreezePill" title="连胜冰冻卡：学不动时保连胜不断">🧊 2</span>
@@ -832,8 +813,8 @@
           <div class="data-action-list">
             <div class="data-action-item">
               <div>
-                <strong>App 版本与在线更新（当前 <span id="settingsCurVersion">v2.4.0</span>）</strong>
-                <p class="small-muted" id="settingsUpdateStatus">不用删桌面图标！有新功能时会自动弹横幅一键更新。</p>
+                <strong>App 版本与更新管理（当前 <span id="settingsCurVersion">v2.5.0</span>）</strong>
+                <p class="small-muted" id="settingsUpdateStatus">有新版本时进入 App 会弹出更新选择框，不会强制覆盖。</p>
               </div>
               <div class="btn-group">
                 <button type="button" class="btn btn-primary btn-sm" id="checkUpdateNowBtn">🔄 检查更新</button>
@@ -891,23 +872,53 @@
     </section>
   </main>
 
+  <!-- Native-Style Update Available Choice Modal -->
+  <div class="modal-backdrop hidden" id="updatePromptModal" role="dialog" aria-modal="true" aria-labelledby="updatePromptTitle">
+    <div class="modal-card update-prompt-card">
+      <div class="modal-head" style="margin-bottom:10px;">
+        <div>
+          <span class="badge badge-phase" id="upVersionBadge">🆕 发现新版本</span>
+          <h2 id="updatePromptTitle" style="margin:6px 0 2px;">有新版本可以更新啦</h2>
+          <p class="small-muted" id="upSubtitle" style="margin:0;">更新不会清空你的打卡记录、金币和笔记。</p>
+        </div>
+      </div>
+      <div class="cl-entry is-latest" style="margin-bottom:14px;">
+        <div class="cl-entry-head">
+          <strong id="upHeadline">本次更新内容</strong>
+          <span class="small-muted" id="upDate"></span>
+        </div>
+        <ul id="upItemsList"></ul>
+      </div>
+      <div class="update-modal-actions">
+        <button type="button" class="btn btn-ghost" id="upLaterBtn">暂不更新</button>
+        <button type="button" class="btn btn-primary" id="upNowBtn">立即更新（保留数据）</button>
+      </div>
+      <div class="update-modal-footer">
+        <label class="checkbox-inline" style="display:inline-flex;">
+          <input type="checkbox" id="upDontRemindChk" />
+          <span>不再提示此版本</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
   <!-- Changelog / What's New Modal -->
   <div class="modal-backdrop hidden" id="changelogModal" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle">
     <div class="modal-card changelog-modal-card">
       <div class="modal-head">
         <div>
-          <span class="badge badge-phase" id="clCurrentBadge">当前版本 v2.4.0</span>
-          <h2 id="changelogModalTitle" style="margin:6px 0 2px;">🎉 更新了什么（版本更新日志）</h2>
-          <p class="small-muted" id="clSubHint" style="margin:0;">App 会自动检查新版本并支持一键原地升级，无需重新添加桌面图标。</p>
+          <span class="badge badge-phase" id="clCurrentBadge">当前版本 v2.5.0</span>
+          <h2 id="changelogModalTitle" style="margin:6px 0 2px;">📜 版本更新日志</h2>
+          <p class="small-muted" id="clSubHint" style="margin:0;">有新版本时进入 App 会弹窗提醒你选择是否更新。</p>
         </div>
         <button class="icon-btn" id="closeChangelogBtn" aria-label="关闭">✕</button>
       </div>
       <div class="changelog-list" id="changelogList"></div>
       <div class="btn-group" style="margin-top:14px;justify-content:space-between;">
-        <button type="button" class="btn btn-secondary btn-sm" id="clCheckBtn">🔄 立即检查线上新版本</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="clCheckBtn">🔄 检查线上新版本</button>
         <div class="btn-group">
-          <button type="button" class="btn btn-primary btn-sm hidden" id="clApplyUpdateBtn">⚡ 立即更新至最新版</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="clDoneBtn">知道了</button>
+          <button type="button" class="btn btn-primary btn-sm hidden" id="clApplyUpdateBtn">立即更新</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="clDoneBtn">关闭</button>
         </div>
       </div>
     </div>

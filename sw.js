@@ -1,11 +1,12 @@
-// Offline Service Worker v3 (includes lessons.js & PNG icons for Android Chrome PWA)
-const CACHE_NAME = 'ielts-65-planner-v3';
+// Offline Service Worker v4 (includes ai_chat.js, lessons.js & PNG icons)
+const CACHE_NAME = 'ielts-65-planner-v4';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
   './lessons.js',
+  './ai_chat.js',
   './app.js',
   './manifest.json',
   './icon.svg',

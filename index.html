@@ -38,6 +38,7 @@
     <nav class="tab-bar" role="tablist" aria-label="主导航">
       <button class="tab-btn active" data-tab="today" role="tab" aria-selected="true">今日打卡</button>
       <button class="tab-btn" data-tab="practice" role="tab" aria-selected="false">📚 站内直接学</button>
+      <button class="tab-btn" data-tab="aichat" role="tab" aria-selected="false">🤖 AI 语境对话</button>
       <button class="tab-btn" data-tab="rewards" role="tab" aria-selected="false">🎁 奖励与成就</button>
       <button class="tab-btn" data-tab="roadmap" role="tab" aria-selected="false">16 周总览</button>
       <button class="tab-btn" data-tab="cambridge" role="tab" aria-selected="false">剑雅追踪表</button>
@@ -205,6 +206,88 @@
             </div>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: AI CONTEXTUAL DIALOGUE & CORRECTION ==================== -->
+    <section id="tab-aichat" class="tab-panel">
+      <div class="card ai-shell-card">
+        <div class="card-head">
+          <div>
+            <h2>🤖 AI 语境对话 &amp; 实时纠错（离线 + 联网双引擎）</h2>
+            <p class="small-muted">真实语境开口练！支持 <strong>🇬🇧 英式 / 🇺🇸 美式</strong> 口音与表达切换、场景/考试/自由三大模式，每轮自动纠错并给 7.0 升级句（每 3 轮奖 +20 学习币）。</p>
+          </div>
+          <span class="badge badge-phase" id="aiStatusBadge">⚡ 离线智能引擎</span>
+        </div>
+
+        <!-- Mode & Accent Controls -->
+        <div class="ai-control-bar">
+          <div class="ai-ctrl-group">
+            <span class="small-muted">语境口音：</span>
+            <button type="button" class="filter-pill active" id="aiAccentUkBtn">🇬🇧 英式 English (UK)</button>
+            <button type="button" class="filter-pill" id="aiAccentUsBtn">🇺🇸 美式 English (US)</button>
+          </div>
+
+          <div class="ai-ctrl-group">
+            <span class="small-muted">对话模式：</span>
+            <button type="button" class="filter-pill active" data-ai-mode="scenario">🎬 场景对话</button>
+            <button type="button" class="filter-pill" data-ai-mode="exam">🎓 雅思考试</button>
+            <button type="button" class="filter-pill" data-ai-mode="free">💬 自由对话</button>
+          </div>
+
+          <div class="ai-ctrl-group">
+            <select id="aiEngineSelect" aria-label="选择 AI 引擎">
+              <option value="offline">⚡ 离线智能引擎（0 费用免 Key）</option>
+              <option value="online">🌐 联网真 AI 大模型（自填 API Key）</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="aiRestartBtn">🔄 重新开局</button>
+          </div>
+        </div>
+
+        <div class="ai-sub-bar">
+          <div id="aiScenarioWrap" class="ai-ctrl-group">
+            <span class="small-muted">选择场景：</span>
+            <select id="aiScenarioSelect" aria-label="选择对话场景"></select>
+          </div>
+          <label class="checkbox-inline" style="display:inline-flex;">
+            <input type="checkbox" id="aiAutoSpeakChk" checked />
+            AI 回复自动按当前口音朗读 🔊
+          </label>
+        </div>
+
+        <!-- Online LLM API Config Drawer (only visible in Online mode) -->
+        <div class="ai-online-box hidden" id="aiOnlineConfigBox">
+          <div class="small-muted" style="margin-bottom:8px;">
+            <strong>🌐 联网大模型配置（BYOK，Key 仅保存在你本机浏览器，不上传任何服务器）：</strong>
+            推荐使用 <strong>智谱 GLM (glm-4-flash 免费)</strong> 或 <strong>DeepSeek</strong>，国内手机/iPad 可直连！
+          </div>
+          <div class="ai-api-grid">
+            <select id="aiPresetSelect" aria-label="模型预设"></select>
+            <input type="text" id="aiApiUrl" placeholder="API Endpoint URL" />
+            <input type="text" id="aiApiModel" placeholder="Model 名称（如 glm-4-flash / deepseek-chat）" />
+            <input type="password" id="aiApiKey" placeholder="粘贴你的 API Key (sk-...)" autocomplete="off" />
+            <button type="button" class="btn btn-primary btn-sm" id="aiSaveApiBtn">保存配置</button>
+          </div>
+        </div>
+
+        <!-- Chat Window -->
+        <div class="chat-window" id="aiChatMessages"></div>
+        <div class="small-muted hidden" id="aiTypingHint" style="margin:6px 4px;">🤖 AI 正在结合语境思考并批改你的句子...</div>
+
+        <!-- Quick Starter Chips (great for testing correction & low confidence!) -->
+        <div class="ai-quick-replies" id="aiQuickReplies">
+          <span class="small-muted">点一下试发（含常见中式错误测试纠错）：</span>
+          <button type="button" class="preset-chip" data-quick-text="I very like quiet apartment near the subway because it can save many time.">测试中式纠错句</button>
+          <button type="button" class="preset-chip" data-quick-text="Honestly, I am a Computer Science student preparing for my master's degree overseas.">CS 自我介绍</button>
+          <button type="button" class="preset-chip" data-quick-text="Although the project was very hard, but I am agree that teamwork made it more better.">测试双连词/比较级纠错</button>
+        </div>
+
+        <!-- Input Bar -->
+        <div class="chat-input-bar">
+          <button type="button" class="btn btn-secondary btn-sm" id="aiMicBtn">🎙️ 开口说英语</button>
+          <textarea id="aiChatInput" rows="2" placeholder="输入英文回复（按 Enter 发送，或点左侧 🎙️ 直接开口说英语）..."></textarea>
+          <button type="button" class="btn btn-primary" id="aiSendBtn">发送</button>
+        </div>
       </div>
     </section>
 
@@ -803,6 +886,7 @@
 
   <script src="data.js"></script>
   <script src="lessons.js"></script>
+  <script src="ai_chat.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

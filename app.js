@@ -2312,6 +2312,18 @@
     setupStudyTimer();
     setupMicroStarter();
     initPracticeStudio();
+    if (window.IELTS_AI_CHAT) {
+      window.IELTS_AI_CHAT.init({
+        speakText,
+        showToast,
+        onReward: (xp, coins, msg) => {
+          grantRewardPoints(xp, coins, msg);
+          launchConfetti();
+          saveState();
+          renderHeaderAndKpis();
+        }
+      });
+    }
     renderActiveDay();
     renderCambridgeTab();
     renderScoresTab();

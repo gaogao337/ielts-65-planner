@@ -1,6 +1,6 @@
 // Cache-First Service Worker v6 (User controls when to update via in-app modal!)
 // version.json always fetches fresh from network so the update prompt modal triggers immediately.
-const CACHE_NAME = 'ielts-65-planner-v6';
+const CACHE_NAME = 'ielts-65-planner-v7';
 const ASSETS = [
   './',
   './index.html',

@@ -614,7 +614,25 @@ select:focus, input:focus, textarea:focus {
 .reuse-tip-box { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--primary-soft); font-size: 13px; }
 .reuse-tip-box ul { margin: 6px 0 0; padding-left: 18px; }
 
-/* Update Prompt Modal & What's New Changelog Modal */
+/* Update Prompt Modal, Version Center & What's New Changelog Modal */
+.version-center-card {
+  margin-bottom: 18px;
+  border-color: rgba(15, 118, 110, 0.25);
+  background: linear-gradient(135deg, var(--surface), var(--primary-soft));
+}
+.vc-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.vc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .update-prompt-card { max-width: 460px; }
 .update-modal-actions {
   display: grid;

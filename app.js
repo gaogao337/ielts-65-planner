@@ -4,14 +4,23 @@
 
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
-  const APP_VERSION = '2.5.0';
+  const APP_VERSION = '2.6.0';
   const FALLBACK_CHANGELOG = [
     {
-      version: '2.5.0',
+      version: '2.6.0',
       date: '2026-12-24',
       tag: '最新',
       items: [
-        '📱 修复手机端顶部挤压排版：标题整行显示 + 状态胶囊清爽横排',
+        '📱 在「App 安装与设置」页面最顶部新增专属「版本与更新中心」卡片，一眼查看当前版本、线上最新版本',
+        '🔄 卡片内直接提供「检查更新」「立即更新」「更新日志」三个快捷入口，手机端无需翻找'
+      ]
+    },
+    {
+      version: '2.5.0',
+      date: '2026-12-24',
+      tag: '优化',
+      items: [
+        '📱 修复手机端顶部挤压排版：标题整行清爽展示 + 状态胶囊整齐横排',
         '🔔 改为原生风格「发现新版本」居中选择弹窗：支持选「立即更新」或「暂不更新」',
         '☑️ 弹窗右下角支持勾选「不再提示此版本」；不勾选则每次进入 App 继续提醒'
       ]
@@ -2362,7 +2371,9 @@
     let remoteInfo = null;
     let swRegistration = null;
 
-    document.getElementById('settingsCurVersion').textContent = `v${APP_VERSION}`;
+    document.getElementById('settingsCurVersion').textContent = `当前 v${APP_VERSION}`;
+    document.getElementById('settingsRemoteVersion').textContent =
+      location.protocol === 'http:' || location.protocol === 'https:' ? '线上版本：检测中...' : '本地离线模式';
     document.getElementById('clCurrentBadge').textContent = `当前版本 v${APP_VERSION}`;
 
     function renderChangelogList(entries, remoteVer) {
@@ -2440,14 +2451,22 @@
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
         remoteInfo = data;
+        const remoteVerEl = document.getElementById('settingsRemoteVersion');
+        const applyBtn = document.getElementById('settingsApplyUpdateBtn');
         if (data && data.version && compareSemver(data.version, APP_VERSION) > 0) {
-          document.getElementById('settingsUpdateStatus').textContent = `🆕 发现新版本 v${data.version}（点击「检查更新」可立即升级）`;
+          remoteVerEl.textContent = `🆕 线上最新 v${data.version}`;
+          remoteVerEl.className = 'badge badge-cam';
+          applyBtn.classList.remove('hidden');
+          document.getElementById('settingsUpdateStatus').textContent = `发现新版本 v${data.version}（${data.title || '新功能优化'}），点击「立即更新」即可原地升级！`;
           const ignoredVer = localStorage.getItem(IGNORED_VER_KEY);
           if (manual || ignoredVer !== data.version) {
             openUpdatePromptModal(data);
           }
         } else {
-          document.getElementById('settingsUpdateStatus').textContent = `✓ 当前已是最新版本 (v${APP_VERSION})`;
+          remoteVerEl.textContent = `线上最新 v${(data && data.version) || APP_VERSION}`;
+          remoteVerEl.className = 'badge badge-soft';
+          applyBtn.classList.add('hidden');
+          document.getElementById('settingsUpdateStatus').textContent = `✓ 当前已是最新版本 (v${APP_VERSION})，无需更新。`;
           if (manual) showToast(`✓ 当前已是最新版本 v${APP_VERSION}`);
         }
       } catch (_) {
@@ -2474,6 +2493,7 @@
       if (e.target.id === 'changelogModal') e.target.classList.add('hidden');
     });
     document.getElementById('clApplyUpdateBtn').addEventListener('click', applyUpdateNow);
+    document.getElementById('settingsApplyUpdateBtn').addEventListener('click', applyUpdateNow);
     document.getElementById('checkUpdateNowBtn').addEventListener('click', () => checkRemoteVersion(true));
     document.getElementById('clCheckBtn').addEventListener('click', () => checkRemoteVersion(true));
 

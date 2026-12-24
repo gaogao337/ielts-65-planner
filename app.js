@@ -5,12 +5,22 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.6.4';
+  const APP_VERSION = '2.7.0';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.7.0',
+      date: '2026-12-24',
+      tag: '重磅',
+      items: [
+        '🎙️ 彻底摆脱谷歌依赖！新增「免谷歌 App 内一键录音转文字」：小米/华为/OPPO/vivo/iPad 点按钮直接录音说话',
+        '🚀 内置纯前端 16kHz WAV 音频转码 + 硅基流动免费 SenseVoiceSmall / 智谱 glm-asr-2512 国内直连预设',
+        '✨ 一把免费 API Key 同时搞定「1 秒语音转英文自动发送」+「联网真 AI 语境对话与纠错」'
+      ]
+    },
     {
       version: '2.6.4',
       date: '2026-12-24',
-      tag: '最新',
+      tag: '优化',
       items: [
         '🧭 新增「分品牌 3 步语音权限向导弹窗」：支持小米/红米、华为/荣耀、OPPO/vivo、苹果 iPhone/iPad、电脑逐步引导',
         '🔬 实时硬件与引擎双项诊断：自动区分“没开权限”还是“国内手机缺谷歌语音服务”，避免白折腾设置'

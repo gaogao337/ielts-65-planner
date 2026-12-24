@@ -8,30 +8,47 @@ window.IELTS_AI_CHAT = (function () {
   const CHAT_STORAGE_KEY = 'ielts_ai_chat_config_v1';
 
   const API_PRESETS = {
-    deepseek: {
-      name: 'DeepSeek (deepseek-chat)',
-      url: 'https://api.deepseek.com/v1/chat/completions',
-      model: 'deepseek-chat'
+    siliconflow: {
+      name: '硅基流动 SiliconFlow（免费语音 + 免费对话 · 国内直连推荐）',
+      url: 'https://api.siliconflow.cn/v1/chat/completions',
+      model: 'Qwen/Qwen2.5-7B-Instruct',
+      asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+      asrModel: 'FunAudioLLM/SenseVoiceSmall'
     },
     zhipu: {
-      name: '智谱 GLM (glm-4-flash · 有免费额度)',
+      name: '智谱 BigModel（语音 glm-asr-2512 + 免费 glm-4-flash）',
       url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-      model: 'glm-4-flash'
+      model: 'glm-4-flash',
+      asrUrl: 'https://open.bigmodel.cn/api/paas/v4/audio/transcriptions',
+      asrModel: 'glm-asr-2512'
+    },
+    deepseek: {
+      name: 'DeepSeek（对话 deepseek-chat · 语音需配硅基/智谱）',
+      url: 'https://api.deepseek.com/v1/chat/completions',
+      model: 'deepseek-chat',
+      asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+      asrModel: 'FunAudioLLM/SenseVoiceSmall'
     },
     qwen: {
       name: '通义千问 (qwen-plus)',
       url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-      model: 'qwen-plus'
+      model: 'qwen-plus',
+      asrUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+      asrModel: 'FunAudioLLM/SenseVoiceSmall'
     },
     openai: {
-      name: 'OpenAI (gpt-4o-mini)',
+      name: 'OpenAI (gpt-4o-mini + whisper-1)',
       url: 'https://api.openai.com/v1/chat/completions',
-      model: 'gpt-4o-mini'
+      model: 'gpt-4o-mini',
+      asrUrl: 'https://api.openai.com/v1/audio/transcriptions',
+      asrModel: 'whisper-1'
     },
     custom: {
       name: '自定义 OpenAI 兼容接口',
       url: '',
-      model: ''
+      model: '',
+      asrUrl: '',
+      asrModel: ''
     }
   };
 
@@ -336,23 +353,106 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     throw new Error('Empty AI reply');
   }
 
+  // ---------- Pure-JS 16kHz Mono WAV Encoder & Domestic Cloud ASR ----------
+  async function convertBlobToWav(blob) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return { blob, filename: 'speech.webm' };
+      const ctx = new AudioCtx();
+      const arrBuf = await blob.arrayBuffer();
+      const audioBuf = await ctx.decodeAudioData(arrBuf);
+      // Resample / downsample to 16kHz mono for fast upload & universal ASR compatibility
+      const targetRate = 16000;
+      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(audioBuf.duration * targetRate)), targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(offline.destination);
+      src.start(0);
+      const rendered = await offline.startRendering();
+      const pcm = rendered.getChannelData(0);
+      const wavBuf = new ArrayBuffer(44 + pcm.length * 2);
+      const view = new DataView(wavBuf);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + pcm.length * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, pcm.length * 2, true);
+      let offset = 44;
+      for (let i = 0; i < pcm.length; i++) {
+        const s = Math.max(-1, Math.min(1, pcm[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+      ctx.close().catch(() => {});
+      return { blob: new Blob([wavBuf], { type: 'audio/wav' }), filename: 'speech.wav' };
+    } catch (_) {
+      const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm';
+      return { blob, filename: `speech.${ext}` };
+    }
+  }
+
+  async function callCloudASR(cfg, audioBlob, signal) {
+    const converted = await convertBlobToWav(audioBlob);
+    const fd = new FormData();
+    fd.append('file', converted.blob, converted.filename);
+    fd.append('model', cfg.asrModel || 'FunAudioLLM/SenseVoiceSmall');
+    if ((cfg.asrUrl || '').includes('bigmodel.cn')) {
+      fd.append('stream', 'false');
+    }
+    const resp = await fetch(cfg.asrUrl, {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+      body: fd
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const j = await resp.json();
+        if (j && j.error && j.error.message) detail = j.error.message;
+        else if (j && j.message) detail = j.message;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    const data = await resp.json();
+    const text = (data && (data.text || (data.data && data.data.text))) || '';
+    return String(text).trim();
+  }
+
   // ---------- Controller & UI Binding ----------
   function loadConfig() {
-    try {
-      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
-    return {
-      engine: 'offline', // 'offline' | 'online'
-      preset: 'zhipu',
-      url: API_PRESETS.zhipu.url,
-      model: API_PRESETS.zhipu.model,
+    const defaults = {
+      engine: 'offline',
+      voiceMode: 'asr', // 'asr' (MediaRecorder + domestic ASR, zero Google!) | 'browser'
+      autoSendVoice: true,
+      preset: 'siliconflow',
+      url: API_PRESETS.siliconflow.url,
+      model: API_PRESETS.siliconflow.model,
+      asrUrl: API_PRESETS.siliconflow.asrUrl,
+      asrModel: API_PRESETS.siliconflow.asrModel,
       apiKey: '',
-      accent: 'uk', // 'uk' | 'us'
-      mode: 'scenario', // 'scenario' | 'exam' | 'free'
+      accent: 'uk',
+      mode: 'scenario',
       scenarioId: SCENARIOS[0].id,
       autoSpeak: true
     };
+    try {
+      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { ...defaults, ...parsed };
+      }
+    } catch (_) {}
+    return defaults;
   }
 
   function saveConfig(cfg) {
@@ -368,9 +468,39 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     let isListeningMic = false;
     let micTimeout = null;
     let activeAbortCtrl = null;
+    let configDrawerOpen = false;
+
+    // MediaRecorder state (works on 100% of Chinese Android phones + iPad, zero Google!)
+    let isRecordingAsr = false;
+    let asrRecorder = null;
+    let asrStream = null;
+    let asrChunks = [];
+    let asrTimer = null;
+    let asrSec = 0;
+    let asrCancelFlag = false;
 
     const $ = (id) => document.getElementById(id);
     if (!$('aiChatMessages')) return { stopAll: () => {} };
+
+    function stopAsrRecording(discard) {
+      if (asrTimer) { clearInterval(asrTimer); asrTimer = null; }
+      asrCancelFlag = Boolean(discard);
+      isRecordingAsr = false;
+      const recBar = $('aiRecBar');
+      if (recBar) recBar.classList.add('hidden');
+      const btn = $('aiMicBtn');
+      if (btn && !isListeningMic) {
+        btn.textContent = '🎙️ 开口说英语';
+        btn.classList.remove('btn-danger');
+      }
+      if (asrRecorder && asrRecorder.state === 'recording') {
+        try { asrRecorder.stop(); } catch (_) {}
+      }
+      if (asrStream) {
+        asrStream.getTracks().forEach((tr) => tr.stop());
+        asrStream = null;
+      }
+    }
 
     function stopMic(showMsg) {
       if (micTimeout) { clearTimeout(micTimeout); micTimeout = null; }
@@ -393,6 +523,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
     function stopAll() {
       stopMic(false);
+      stopAsrRecording(true);
       if (activeAbortCtrl) {
         try { activeAbortCtrl.abort(); } catch (_) {}
         activeAbortCtrl = null;
@@ -419,26 +550,31 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
     function renderConfigUI() {
       $('aiEngineSelect').value = cfg.engine;
+      $('aiVoiceModeSelect').value = cfg.voiceMode || 'asr';
       $('aiAccentUkBtn').classList.toggle('active', cfg.accent === 'uk');
       $('aiAccentUsBtn').classList.toggle('active', cfg.accent === 'us');
       document.querySelectorAll('[data-ai-mode]').forEach((b) => {
         b.classList.toggle('active', b.dataset.aiMode === cfg.mode);
       });
       $('aiScenarioWrap').classList.toggle('hidden', cfg.mode !== 'scenario');
-      $('aiOnlineConfigBox').classList.toggle('hidden', cfg.engine !== 'online');
-      $('aiPresetSelect').value = cfg.preset || 'zhipu';
+      $('aiOnlineConfigBox').classList.toggle('hidden', !(configDrawerOpen || (cfg.engine === 'online' && !cfg.apiKey)));
+      $('aiPresetSelect').value = cfg.preset || 'siliconflow';
       $('aiApiUrl').value = cfg.url || '';
       $('aiApiModel').value = cfg.model || '';
+      $('aiAsrUrl').value = cfg.asrUrl || '';
+      $('aiAsrModel').value = cfg.asrModel || '';
       $('aiApiKey').value = cfg.apiKey || '';
       $('aiAutoSpeakChk').checked = Boolean(cfg.autoSpeak);
+      $('aiAutoSendVoiceChk').checked = cfg.autoSendVoice !== false;
 
       const badge = $('aiStatusBadge');
+      const accentTxt = cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式';
       if (cfg.engine === 'online' && cfg.apiKey) {
-        badge.textContent = `🌐 联网真 AI (${cfg.model || '已配置'}) · ${cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式'}`;
-      } else if (cfg.engine === 'online') {
-        badge.textContent = `⚠️ 联网模式未填 Key（将自动回退离线引擎）`;
+        badge.textContent = `🌐 联网真 AI + 免谷歌语音 · ${accentTxt}`;
+      } else if (cfg.apiKey) {
+        badge.textContent = `🎙️ 免谷歌语音已就绪 + 离线纠错 · ${accentTxt}`;
       } else {
-        badge.textContent = `⚡ 离线智能引擎（0 费用免 Key）· ${cfg.accent === 'uk' ? '🇬🇧 英式' : '🇺🇸 美式'}`;
+        badge.textContent = `⚡ 离线智能引擎（0 费用）· ${accentTxt}`;
       }
     }
 
@@ -552,6 +688,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
           : (cfg.accent === 'uk' ? 'British Partner' : 'American Partner');
 
       if (cfg.engine === 'online' && cfg.apiKey && cfg.url && cfg.model) {
+        $('aiBusyText').textContent = '🤖 AI 正在结合语境思考并批改你的句子...';
         $('aiTypingHint').classList.remove('hidden');
         activeAbortCtrl = new AbortController();
         const reqTimer = setTimeout(() => {
@@ -623,8 +760,26 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     // Bind Controls
     $('aiEngineSelect').addEventListener('change', (e) => {
       cfg.engine = e.target.value;
+      if (cfg.engine === 'online' && !cfg.apiKey) configDrawerOpen = true;
       saveConfig(cfg);
       renderConfigUI();
+    });
+
+    $('aiToggleConfigBtn').addEventListener('click', () => {
+      configDrawerOpen = !configDrawerOpen;
+      renderConfigUI();
+    });
+
+    $('aiVoiceModeSelect').addEventListener('change', (e) => {
+      stopAll();
+      cfg.voiceMode = e.target.value;
+      saveConfig(cfg);
+      renderConfigUI();
+    });
+
+    $('aiAutoSendVoiceChk').addEventListener('change', (e) => {
+      cfg.autoSendVoice = e.target.checked;
+      saveConfig(cfg);
     });
 
     $('aiPresetSelect').addEventListener('change', (e) => {
@@ -633,6 +788,8 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       if (p && p.url) {
         cfg.url = p.url;
         cfg.model = p.model;
+        cfg.asrUrl = p.asrUrl;
+        cfg.asrModel = p.asrModel;
       }
       saveConfig(cfg);
       renderConfigUI();
@@ -641,10 +798,13 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
     $('aiSaveApiBtn').addEventListener('click', () => {
       cfg.url = $('aiApiUrl').value.trim();
       cfg.model = $('aiApiModel').value.trim();
+      cfg.asrUrl = $('aiAsrUrl').value.trim();
+      cfg.asrModel = $('aiAsrModel').value.trim();
       cfg.apiKey = $('aiApiKey').value.trim();
+      configDrawerOpen = false;
       saveConfig(cfg);
       renderConfigUI();
-      helpers.showToast(cfg.apiKey ? '✓ AI 接口配置已保存在本地浏览器' : '已清除 Key，将使用离线引擎');
+      helpers.showToast(cfg.apiKey ? '✓ 语音与 AI 配置已保存在本机！点「开口说英语」即可免谷歌说话' : '已清除 Key，将使用离线引擎');
     });
 
     $('aiAccentUkBtn').addEventListener('click', () => {
@@ -1008,12 +1168,142 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       });
     }
 
+    // Direct In-App Native Recording -> Domestic Cloud ASR (Works on 100% of Xiaomi/Huawei/OPPO/vivo/iPad, ZERO Google!)
+    async function startDirectAsrRecording() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        openMicHelpModal('当前浏览器环境不支持原生录音接口，请换用 Chrome / Edge / Safari 打开：', 0);
+        return;
+      }
+
+      try {
+        asrStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        lastHwOk = true;
+      } catch (_) {
+        lastHwOk = false;
+        lastSttStatus = '需先开麦克风';
+        openMicHelpModal('检测到浏览器尚未放行本网站的麦克风权限，请按下方你的手机品牌分步开启：', 0);
+        return;
+      }
+
+      asrChunks = [];
+      asrCancelFlag = false;
+      asrSec = 0;
+      $('aiRecTimer').textContent = '00:00';
+      $('aiRecBar').classList.remove('hidden');
+      $('aiLastAudioBox').classList.add('hidden');
+      $('aiMicBtn').textContent = '⏹ 结束录音';
+      $('aiMicBtn').classList.add('btn-danger');
+      isRecordingAsr = true;
+
+      try {
+        asrRecorder = new MediaRecorder(asrStream);
+      } catch (_) {
+        stopAsrRecording(true);
+        helpers.showToast('当前设备不支持 MediaRecorder 录音');
+        return;
+      }
+
+      asrRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) asrChunks.push(e.data);
+      };
+
+      asrRecorder.onstop = async () => {
+        const chunksCopy = asrChunks.slice();
+        asrChunks = [];
+        if (asrCancelFlag || !chunksCopy.length) return;
+
+        const mime = (asrRecorder && asrRecorder.mimeType) || 'audio/webm';
+        const rawBlob = new Blob(chunksCopy, { type: mime });
+        const audioUrl = URL.createObjectURL(rawBlob);
+
+        // If user has configured a domestic free ASR Key (SiliconFlow / Zhipu / OpenAI), transcribe in ~1s!
+        if (cfg.apiKey && cfg.asrUrl) {
+          $('aiBusyText').textContent = '🎧 正在用免谷歌语音引擎识别你刚说的英文...';
+          $('aiTypingHint').classList.remove('hidden');
+          activeAbortCtrl = new AbortController();
+          const tOut = setTimeout(() => { if (activeAbortCtrl) activeAbortCtrl.abort(); }, 20000);
+          try {
+            const text = await callCloudASR(cfg, rawBlob, activeAbortCtrl.signal);
+            clearTimeout(tOut);
+            activeAbortCtrl = null;
+            $('aiTypingHint').classList.add('hidden');
+            if (!text) {
+              helpers.showToast('未识别到清晰语音，请靠近麦克风再试一次');
+              return;
+            }
+            $('aiChatInput').value = text;
+            if (cfg.autoSendVoice !== false) {
+              handleSend();
+            } else {
+              $('aiChatInput').focus();
+              helpers.showToast('✓ 已转成英文！检查无误点「发送」即可');
+            }
+          } catch (err) {
+            clearTimeout(tOut);
+            activeAbortCtrl = null;
+            $('aiTypingHint').classList.add('hidden');
+            $('aiLastAudioBox').classList.remove('hidden');
+            $('aiLastAudioBox').innerHTML = `
+              <div><strong>⚠️ 语音转文字失败（${escapeHtml(err.message)}）</strong>，你可以先回听自己的录音或检查「⚙️ 语音 & AI 配置」里的 Key：</div>
+              <audio controls src="${audioUrl}" style="width:100%;margin-top:6px;"></audio>
+            `;
+          }
+        } else {
+          // No Key yet: still play back their recording AND give 1-tap button to open free SiliconFlow/Zhipu config!
+          $('aiLastAudioBox').classList.remove('hidden');
+          $('aiLastAudioBox').innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>✅ 麦克风录音已通（不依赖谷歌！）</strong>
+              <button type="button" class="btn btn-primary btn-sm" id="aiOpenFreeAsrCfgBtn">免费配硅基流动 Key 开启自动转文字 →</button>
+            </div>
+            <p class="small-muted" style="margin:4px 0 6px;">在硅基流动 (cloud.siliconflow.cn) 免费领一把 Key 填进配置，以后点「✅ 说完了」1 秒直接转英文并自动让 AI 纠错！</p>
+            <audio controls src="${audioUrl}" style="width:100%;"></audio>
+          `;
+          const openBtn = $('aiOpenFreeAsrCfgBtn');
+          if (openBtn) {
+            openBtn.addEventListener('click', () => {
+              configDrawerOpen = true;
+              renderConfigUI();
+              $('aiApiKey').focus();
+            });
+          }
+        }
+      };
+
+      asrRecorder.start();
+      asrTimer = setInterval(() => {
+        asrSec++;
+        const mm = String(Math.floor(asrSec / 60)).padStart(2, '0');
+        const ss = String(asrSec % 60).padStart(2, '0');
+        $('aiRecTimer').textContent = `${mm}:${ss}`;
+        if (asrSec >= 60) {
+          stopAsrRecording(false);
+          helpers.showToast('单条录音已达 60 秒上限，自动停止并识别');
+        }
+      }, 1000);
+    }
+
+    $('aiRecFinishBtn').addEventListener('click', () => stopAsrRecording(false));
+    $('aiRecCancelBtn').addEventListener('click', () => {
+      stopAsrRecording(true);
+      helpers.showToast('已取消本次录音');
+    });
+
     $('aiMicBtn').addEventListener('click', () => {
+      if (isRecordingAsr) {
+        stopAsrRecording(false);
+        return;
+      }
       if (isListeningMic) {
         stopMic('已取消语音输入');
         return;
       }
-      startVoiceRecognitionFlow(false);
+      if ((cfg.voiceMode || 'asr') === 'asr') {
+        startDirectAsrRecording();
+      } else {
+        startVoiceRecognitionFlow(false);
+      }
     });
 
     startNewConversation(false);

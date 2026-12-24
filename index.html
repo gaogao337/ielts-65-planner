@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>雅思 5.0 → 6.5/7.0 真题打卡 App · 剑雅 14–20 完整版</title>
-  <link rel="stylesheet" href="styles.css?v=2.6.4" />
+  <link rel="stylesheet" href="styles.css?v=2.7.0" />
 </head>
 <body>
   <header class="app-header">
@@ -238,8 +238,9 @@
           <div class="ai-ctrl-group">
             <select id="aiEngineSelect" aria-label="选择 AI 引擎">
               <option value="offline">⚡ 离线智能引擎（0 费用免 Key）</option>
-              <option value="online">🌐 联网真 AI 大模型（自填 API Key）</option>
+              <option value="online">🌐 联网真 AI 大模型（自填 Key）</option>
             </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="aiToggleConfigBtn">⚙️ 语音 &amp; AI 配置</button>
             <button type="button" class="btn btn-ghost btn-sm" id="aiStopSpeakBtn">🔇 停止朗读</button>
             <button type="button" class="btn btn-ghost btn-sm" id="aiRestartBtn">🔄 重新开局</button>
           </div>
@@ -250,37 +251,62 @@
             <span class="small-muted">选择场景：</span>
             <select id="aiScenarioSelect" aria-label="选择对话场景"></select>
           </div>
-          <label class="checkbox-inline" style="display:inline-flex;">
-            <input type="checkbox" id="aiAutoSpeakChk" checked />
-            AI 回复自动按当前口音朗读 🔊
-          </label>
+          <div class="ai-ctrl-group">
+            <select id="aiVoiceModeSelect" aria-label="语音输入方式">
+              <option value="asr">🎙️ 免谷歌一键录音转文字（国内安卓推荐）</option>
+              <option value="browser">🌐 浏览器自带语音（iPad / 有谷歌可用）</option>
+            </select>
+            <label class="checkbox-inline" style="display:inline-flex;">
+              <input type="checkbox" id="aiAutoSpeakChk" checked />
+              自动朗读 🔊
+            </label>
+          </div>
         </div>
 
-        <!-- Online LLM API Config Drawer (only visible in Online mode) -->
+        <!-- Unified Voice ASR + Online LLM Config Drawer -->
         <div class="ai-online-box hidden" id="aiOnlineConfigBox">
           <div class="small-muted" style="margin-bottom:8px;">
-            <strong>🌐 联网大模型配置（BYOK，Key 仅保存在你本机浏览器，不上传任何服务器）：</strong>
-            推荐使用 <strong>智谱 GLM (glm-4-flash 免费)</strong> 或 <strong>DeepSeek</strong>，国内手机/iPad 可直连！
+            <strong>⚙️ 免谷歌语音识别 + 联网真 AI 配置（Key 仅存本机浏览器，国内直连）：</strong><br/>
+            推荐选 <strong>硅基流动（免费 SenseVoiceSmall 语音 + 免费 Qwen 对话）</strong> 或 <strong>智谱 BigModel</strong>，注册领一把 Key 就能同时搞定「点按钮直接说话」+「真 AI 对话」！
           </div>
           <div class="ai-api-grid">
-            <select id="aiPresetSelect" aria-label="模型预设"></select>
-            <input type="text" id="aiApiUrl" placeholder="API Endpoint URL" />
-            <input type="text" id="aiApiModel" placeholder="Model 名称（如 glm-4-flash / deepseek-chat）" />
-            <input type="password" id="aiApiKey" placeholder="粘贴你的 API Key (sk-...)" autocomplete="off" />
+            <select id="aiPresetSelect" aria-label="服务商预设"></select>
+            <input type="password" id="aiApiKey" placeholder="粘贴 API Key (sk-...，语音与对话共用)" autocomplete="off" />
+            <input type="text" id="aiApiModel" placeholder="对话模型名" />
+            <input type="text" id="aiAsrModel" placeholder="语音识别模型名" />
             <button type="button" class="btn btn-primary btn-sm" id="aiSaveApiBtn">保存配置</button>
           </div>
+          <details class="ai-adv-details">
+            <summary class="small-muted">高级接口地址（选预设已自动填好，一般不用改）</summary>
+            <div class="ai-adv-grid">
+              <input type="text" id="aiApiUrl" placeholder="Chat Completions URL" />
+              <input type="text" id="aiAsrUrl" placeholder="Audio Transcriptions URL" />
+            </div>
+          </details>
+          <label class="checkbox-inline" style="display:inline-flex;margin-top:8px;">
+            <input type="checkbox" id="aiAutoSendVoiceChk" checked />
+            说完点「✅ 说完了」后自动发送给 AI 纠错并语音回复
+          </label>
         </div>
 
         <!-- Chat Window -->
         <div class="chat-window" id="aiChatMessages"></div>
         <div class="ai-status-strip hidden" id="aiTypingHint">
-          <span class="small-muted">🤖 AI 正在结合语境思考并批改你的句子...</span>
-          <button type="button" class="btn btn-ghost btn-sm" id="aiCancelReqBtn">取消请求</button>
+          <span class="small-muted" id="aiBusyText">🤖 AI 正在结合语境思考并批改你的句子...</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="aiCancelReqBtn">取消</button>
+        </div>
+        <div class="ai-status-strip ai-rec-strip hidden" id="aiRecBar">
+          <span class="rec-live-text">🔴 正在录音 <strong id="aiRecTimer">00:00</strong> · 直接说英语即可</span>
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary btn-sm" id="aiRecFinishBtn">✅ 说完了</button>
+            <button type="button" class="btn btn-danger btn-sm" id="aiRecCancelBtn">✕ 取消</button>
+          </div>
         </div>
         <div class="ai-status-strip hidden" id="aiMicStatusStrip">
           <span class="small-muted">🎙️ 正在聆听英文语音，说完自动转文字（也可随时点右侧取消）</span>
           <button type="button" class="btn btn-danger btn-sm" id="aiCancelMicBtn">取消语音</button>
         </div>
+        <div class="ai-last-audio hidden" id="aiLastAudioBox"></div>
 
         <!-- Quick Starter Chips (great for testing correction & low confidence!) -->
         <div class="ai-quick-replies" id="aiQuickReplies">
@@ -1018,9 +1044,9 @@
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=2.6.4"></script>
-  <script src="lessons.js?v=2.6.4"></script>
-  <script src="ai_chat.js?v=2.6.4"></script>
-  <script src="app.js?v=2.6.4"></script>
+  <script src="data.js?v=2.7.0"></script>
+  <script src="lessons.js?v=2.7.0"></script>
+  <script src="ai_chat.js?v=2.7.0"></script>
+  <script src="app.js?v=2.7.0"></script>
 </body>
 </html>

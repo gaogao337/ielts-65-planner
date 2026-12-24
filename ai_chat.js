@@ -723,18 +723,69 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
       }
     });
 
-    // Browser Native Voice Input (STT) with instant cancel + 12s anti-hang timeout
-    $('aiMicBtn').addEventListener('click', () => {
+    // Helper: Device-aware visual Microphone Permission Guide Modal
+    function openMicHelpModal(reasonText) {
+      const ua = navigator.userAgent || '';
+      const isAndroid = /Android/i.test(ua);
+      const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+
+      const reasonEl = $('micHelpReason');
+      if (reasonEl && reasonText) reasonEl.textContent = reasonText;
+
+      let title = '💻 电脑浏览器开启麦克风步骤：';
+      let steps = [
+        '点击浏览器顶部网址栏最左侧的「锁 / 调音图标」',
+        '找到「麦克风」开关并切换为「允许」',
+        '点击下方「重新弹窗申请权限」或刷新页面即可使用'
+      ];
+
+      if (isAndroid) {
+        title = isStandalone ? '📱 安卓全屏 App 开启麦克风步骤：' : '📱 安卓手机浏览器开启麦克风步骤：';
+        steps = isStandalone
+          ? [
+              '回到手机桌面，长按「雅思6.5打卡」图标（或 Chrome 图标）→ 点「应用信息 / ⓘ」',
+              '进入「权限 → 麦克风」选择「仅在使用时允许」',
+              '切回本 App，点击下方「重新弹窗申请权限」即可说话'
+            ]
+          : [
+              '点击浏览器网址栏左侧的「锁 / ⓘ / 滑块图标」（或右上角 ⋮ → 设置 → 网站设置）',
+              '找到「权限 → 麦克风」并改为「允许」',
+              '回到页面点下方「重新弹窗申请权限」即可'
+            ];
+      } else if (isIOS) {
+        title = '📲 iPad / Safari 开启麦克风步骤：';
+        steps = [
+          '打开系统「设置 → Safari 浏览器 → 麦克风」选择「询问」或「允许」',
+          '如果在 Safari 网页内，也可点网址栏左侧「大小 / 拼图图标 → 网站设置 → 麦克风」选允许',
+          '切回本页面点击下方「重新弹窗申请权限」即可'
+        ];
+      }
+
+      if ($('micGuideDeviceTitle')) $('micGuideDeviceTitle').textContent = title;
+      if ($('micGuideSteps')) $('micGuideSteps').innerHTML = steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+      if ($('micHelpModal')) $('micHelpModal').classList.remove('hidden');
+    }
+
+    async function startVoiceRecognitionFlow() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
-        helpers.showToast('当前浏览器不支持网页语音转文字，可直接用手机输入法语音键或打字输入');
-        return;
-      }
-      if (isListeningMic) {
-        stopMic('已取消语音输入');
+        openMicHelpModal('当前浏览器内核暂不支持网页语音转文字，推荐使用下方「手机键盘语音」一步搞定：');
         return;
       }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      // Actively trigger native browser "Allow Microphone?" popup first via getUserMedia
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          probeStream.getTracks().forEach((tr) => tr.stop());
+        } catch (err) {
+          openMicHelpModal('未获取到麦克风权限（你可能之前点过“拒绝”或系统未给浏览器授权）：');
+          return;
+        }
+      }
+
       try {
         const rec = new SR();
         recognition = rec;
@@ -748,7 +799,7 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
 
         // Safety guard: Android Chrome in China may hang waiting for Google Speech servers
         micTimeout = setTimeout(() => {
-          stopMic('语音识别超时（部分安卓机需用手机键盘自带语音键或直接打字）');
+          stopMic('语音识别超时（国内部分手机受网络影响，推荐改用手机键盘语音键）');
         }, 12000);
 
         rec.onresult = (event) => {
@@ -763,18 +814,58 @@ CRITICAL OUTPUT FORMAT: Return ONLY a valid JSON object (no markdown fences) wit
           }
         };
         rec.onerror = (ev) => {
-          const reason = ev && ev.error === 'not-allowed'
-            ? '未授权麦克风权限，请在浏览器设置中允许麦克风或直接打字'
-            : '语音识别未成功（国内部分浏览器限制网页语音接口，推荐用手机输入法语音键）';
-          stopMic(reason);
+          const code = ev && ev.error;
+          stopMic(false);
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            openMicHelpModal('浏览器拒绝了网页语音识别权限，按下面步骤开启或直接用手机键盘语音：');
+          } else {
+            helpers.showToast('语音识别未成功（国内部分浏览器限制网页语音接口，推荐用手机输入法语音键）');
+          }
         };
         rec.onend = () => {
           if (isListeningMic) stopMic(false);
         };
         rec.start();
       } catch (_) {
-        stopMic('无法启动语音识别，请改用打字或手机输入法语音键');
+        stopMic(false);
+        openMicHelpModal('无法直接启动语音识别，可按下面步骤检查权限或改用手机键盘语音：');
       }
+    }
+
+    // Mic Help Modal button bindings
+    if ($('closeMicHelpBtn')) {
+      $('closeMicHelpBtn').addEventListener('click', () => $('micHelpModal').classList.add('hidden'));
+    }
+    if ($('micHelpModal')) {
+      $('micHelpModal').addEventListener('click', (e) => {
+        if (e.target.id === 'micHelpModal') $('micHelpModal').classList.add('hidden');
+      });
+    }
+    if ($('micRetryPermBtn')) {
+      $('micRetryPermBtn').addEventListener('click', () => {
+        $('micHelpModal').classList.add('hidden');
+        startVoiceRecognitionFlow();
+      });
+    }
+    if ($('micUseKeyboardBtn')) {
+      $('micUseKeyboardBtn').addEventListener('click', () => {
+        $('micHelpModal').classList.add('hidden');
+        const inp = $('aiChatInput');
+        if (inp) {
+          inp.focus();
+          inp.placeholder = '点开手机输入法键盘上的小话筒，直接说英文就能转文字发送...';
+        }
+        helpers.showToast('已打开输入框，点击手机键盘小话筒即可说英文！');
+      });
+    }
+
+    // Browser Native Voice Input (STT) with instant cancel + permission guide
+    $('aiMicBtn').addEventListener('click', () => {
+      if (isListeningMic) {
+        stopMic('已取消语音输入');
+        return;
+      }
+      startVoiceRecognitionFlow();
     });
 
     startNewConversation(false);

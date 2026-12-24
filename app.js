@@ -5,8 +5,17 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.6.2';
+  const APP_VERSION = '2.6.3';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.6.3',
+      date: '2026-12-24',
+      tag: '最新',
+      items: [
+        '🎙️ 点「开口说英语」先主动拉起系统一键授权弹窗；无权限时弹出分设备 3 步开启向导',
+        '⌨️ 新增「一键改用手机键盘语音」平替入口，免折腾浏览器权限直接说英文'
+      ]
+    },
     {
       version: '2.6.2',
       date: '2026-12-24',
@@ -2617,7 +2626,7 @@
     }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['microModal', 'changelogModal', 'updatePromptModal'].forEach((id) => {
+        ['microModal', 'changelogModal', 'updatePromptModal', 'micHelpModal'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });

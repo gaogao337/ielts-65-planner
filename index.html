@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>雅思 5.0 → 6.5/7.0 真题打卡 App · 剑雅 14–20 完整版</title>
-  <link rel="stylesheet" href="styles.css?v=2.8.0" />
+  <link rel="stylesheet" href="styles.css?v=2.8.1" />
 </head>
 <body>
   <header class="app-header">
@@ -1031,6 +1031,34 @@
           <div class="call-hint-chips" id="callHintChips"></div>
         </div>
 
+        <!-- First-Time 10-Second Google-Free Setup Card (only shown when no Key is saved) -->
+        <div class="call-setup-card hidden" id="callSetupCard">
+          <div class="call-sum-badge">🎙️ 免谷歌直连 · 仅需配置 1 次</div>
+          <h3>开启站内 AI 语音电话</h3>
+          <p class="call-setup-desc">国内安卓不走谷歌，用免费国内语音接口直接录音识别，配好一次以后点电话就能直接开口聊。</p>
+          <a id="callGetKeyLink" class="btn btn-secondary call-link-btn" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer">1. 点此打开硅基流动领免费 Key ↗</a>
+          <div class="call-setup-tip">手机号登录 → 点「新建 API 密钥」→ 复制 <code>sk-...</code> 回来粘贴</div>
+          <div class="call-setup-provider">
+            <label for="callSetupPreset">接口平台：</label>
+            <select id="callSetupPreset" aria-label="选择语音平台">
+              <option value="siliconflow" selected>硅基流动（推荐 · 语音识别免费）</option>
+              <option value="zhipu">智谱 GLM（已注册智谱可选）</option>
+            </select>
+          </div>
+          <input type="password" id="callSetupKeyInput" class="call-setup-input" placeholder="2. 在此粘贴你的 sk-... 密钥（仅存本机）" autocomplete="off" />
+          <button type="button" class="btn btn-call" id="callSetupStartBtn" style="width:100%;">✅ 激活并立刻拨打语音电话</button>
+          <button type="button" class="call-text-link" id="callSetupCloseBtn">先返回</button>
+        </div>
+
+        <!-- Mic Permission Retry Card (only shown if OS/browser explicitly blocked mic) -->
+        <div class="call-setup-card hidden" id="callMicRetryCard">
+          <div class="call-sum-badge" style="background:rgba(239,68,68,0.2);color:#fca5a5;">⚠️ 麦克风未放行</div>
+          <h3>需要开启浏览器麦克风权限</h3>
+          <p class="call-setup-desc" id="callMicRetryDesc">点地址栏左侧「🔒」→ 打开「麦克风」权限后点下方重试（安卓建议使用 Chrome 或 Edge 浏览器）。</p>
+          <button type="button" class="btn btn-call" id="callRetryMicBtn" style="width:100%;">🔄 重新请求麦克风并接通</button>
+          <button type="button" class="call-text-link" id="callUseFallbackBtn">先用输入法语音键进入通话</button>
+        </div>
+
         <!-- Duolingo-Style Call Summary Card (shown after hang-up) -->
         <div class="call-summary-card hidden" id="callSummaryCard">
           <div class="call-sum-badge">🎉 本次口语通话完成</div>
@@ -1092,9 +1120,9 @@
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=2.8.0"></script>
-  <script src="lessons.js?v=2.8.0"></script>
-  <script src="ai_chat.js?v=2.8.0"></script>
-  <script src="app.js?v=2.8.0"></script>
+  <script src="data.js?v=2.8.1"></script>
+  <script src="lessons.js?v=2.8.1"></script>
+  <script src="ai_chat.js?v=2.8.1"></script>
+  <script src="app.js?v=2.8.1"></script>
 </body>
 </html>

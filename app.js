@@ -5,8 +5,18 @@
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
   const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
-  const APP_VERSION = '2.8.0';
+  const APP_VERSION = '2.8.1';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.8.1',
+      date: '2026-12-24',
+      tag: '最新',
+      items: [
+        '🎙️ 彻底绕开谷歌语音：语音电话全面切换为「纯本地 PCM 录音 + 国内免费语音识别（硅基流动/智谱）」，安卓/iPad 一致可用',
+        '🔐 拨打瞬间直接触发系统原生麦克风权限弹窗，整个通话保持长连接不再重复弹窗或断麦',
+        '✨ 首次拨打内置极简 2 步直达领 Key 卡片，激活一次后以后点电话秒通直接开口聊'
+      ]
+    },
     {
       version: '2.8.0',
       date: '2026-12-24',

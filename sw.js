@@ -1,13 +1,13 @@
-// Cache-First Service Worker v14 (with versioned asset URLs & cache-busting install)
-const CACHE_NAME = 'ielts-65-planner-v14';
+// Cache-First Service Worker v15 (with versioned asset URLs & cache-busting install)
+const CACHE_NAME = 'ielts-65-planner-v15';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.8.0',
-  './data.js?v=2.8.0',
-  './lessons.js?v=2.8.0',
-  './ai_chat.js?v=2.8.0',
-  './app.js?v=2.8.0',
+  './styles.css?v=2.8.1',
+  './data.js?v=2.8.1',
+  './lessons.js?v=2.8.1',
+  './ai_chat.js?v=2.8.1',
+  './app.js?v=2.8.1',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

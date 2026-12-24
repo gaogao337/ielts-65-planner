@@ -4,12 +4,22 @@
 
   const STORAGE_KEY = 'ielts_65_cambridge_planner_v1';
   const IGNORED_VER_KEY = 'ielts_65_ignored_update_ver';
-  const APP_VERSION = '2.6.0';
+  const JUST_UPDATED_KEY = 'ielts_65_just_updated_ver';
+  const APP_VERSION = '2.6.1';
   const FALLBACK_CHANGELOG = [
+    {
+      version: '2.6.1',
+      date: '2026-12-24',
+      tag: '修复',
+      items: [
+        '🔧 彻底修复点「立即更新」后因浏览器 HTTP 缓存导致的重复弹窗问题',
+        '🛡️ 为静态资源增加版本号防缓存后缀，更新时自动注销旧 SW 并强制拉取最新页面'
+      ]
+    },
     {
       version: '2.6.0',
       date: '2026-12-24',
-      tag: '最新',
+      tag: '优化',
       items: [
         '📱 在「App 安装与设置」页面最顶部新增专属「版本与更新中心」卡片，一眼查看当前版本、线上最新版本',
         '🔄 卡片内直接提供「检查更新」「立即更新」「更新日志」三个快捷入口，手机端无需翻找'
@@ -2425,20 +2435,25 @@
     }
 
     async function applyUpdateNow() {
-      showToast('正在更新至最新版本...');
+      showToast('正在彻底清除旧缓存并拉取最新版...');
       try {
         localStorage.removeItem(IGNORED_VER_KEY);
-        if (swRegistration && swRegistration.waiting) {
-          swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        if (remoteInfo && remoteInfo.version) {
+          sessionStorage.setItem(JUST_UPDATED_KEY, remoteInfo.version);
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
         }
         if ('caches' in window) {
           const keys = await caches.keys();
           await Promise.all(keys.map((k) => caches.delete(k)));
         }
+        // Force browser HTTP cache to refresh index.html before reloading
+        await fetch('./index.html', { cache: 'reload' }).catch(() => {});
       } catch (_) {}
-      const url = new URL(window.location.href);
-      url.searchParams.set('v', Date.now().toString());
-      window.location.replace(url.toString());
+      const base = `${window.location.origin}${window.location.pathname}`;
+      window.location.replace(`${base}?upd=${Date.now()}`);
     }
 
     async function checkRemoteVersion(manual) {
@@ -2459,10 +2474,16 @@
           applyBtn.classList.remove('hidden');
           document.getElementById('settingsUpdateStatus').textContent = `发现新版本 v${data.version}（${data.title || '新功能优化'}），点击「立即更新」即可原地升级！`;
           const ignoredVer = localStorage.getItem(IGNORED_VER_KEY);
+          const justTriedVer = sessionStorage.getItem(JUST_UPDATED_KEY);
+          if (!manual && justTriedVer === data.version) {
+            showToast('GitHub 服务器正在同步缓存，请 1 分钟后再点「检查更新」即可生效');
+            return;
+          }
           if (manual || ignoredVer !== data.version) {
             openUpdatePromptModal(data);
           }
         } else {
+          sessionStorage.removeItem(JUST_UPDATED_KEY);
           remoteVerEl.textContent = `线上最新 v${(data && data.version) || APP_VERSION}`;
           remoteVerEl.className = 'badge badge-soft';
           applyBtn.classList.add('hidden');
